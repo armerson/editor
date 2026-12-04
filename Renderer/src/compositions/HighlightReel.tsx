@@ -1,5 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, Img, Sequence, Audio, useCurrentFrame, useVideoConfig, interpolate } from 'remotion';
+import { Audio as BrowserAudio } from '@remotion/media';
 import type { GoalEvent, HighlightReelData } from '../types/reel';
 import { IntroCard } from '../components/IntroCard';
 import { OutroCard } from '../components/OutroCard';
@@ -200,7 +201,8 @@ const MusicTrack: React.FC<{
   fps: number;
   /** Total playback frames for this music Sequence (used for fade-out math) */
   durationFrames: number;
-}> = ({ music, fps, durationFrames }) => {
+  mediaMode?: 'server' | 'browser';
+}> = ({ music, fps, durationFrames, mediaMode = 'server' }) => {
   const frame = useCurrentFrame();
   const baseVolume = music!.volume ?? 0.6;
   const fadeFrames =
@@ -218,9 +220,10 @@ const MusicTrack: React.FC<{
         )
       : baseVolume;
 
+  const AudioComponent = mediaMode === 'browser' ? BrowserAudio : Audio;
   return (
-    <Audio
-      src={music!.src}
+    <AudioComponent
+      src={music!.src!}
       volume={volume}
       loop={music!.loop ?? false}
       trimBefore={
@@ -382,6 +385,7 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
               durationFrames={durationFrames}
               clipAudioOn={props.music?.clipAudioOn ?? false}
               muteAudio={clip.muteAudio ?? false}
+              mediaMode={props.mediaMode}
             />
           </Sequence>
         );
@@ -390,7 +394,7 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
       {/* Global music track: Sequence controls reel start/end; MusicTrack handles source trim + fade */}
       {props.music?.src && musicDurationFrames > 0 ? (
         <Sequence from={musicStartFrame} durationInFrames={musicDurationFrames} name="Music">
-          <MusicTrack music={props.music} fps={fps} durationFrames={musicDurationFrames} />
+          <MusicTrack music={props.music} fps={fps} durationFrames={musicDurationFrames} mediaMode={props.mediaMode} />
         </Sequence>
       ) : null}
 

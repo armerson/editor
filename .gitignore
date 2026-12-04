@@ -21,3 +21,6 @@ renders/
 # macOS
 .DS_Store
 **/.DS_Store
+
+# Benchmark media (generate locally; see QUICKCUT-2.md)
+Editor/public/bench/

@@ -51,6 +51,8 @@ import { CropOverlay } from "./components/CropOverlay"
 // ...existing code...
 import { ValidationPanel } from "./components/ValidationPanel"
 import { RenderPanel } from "./components/RenderPanel"
+import { DeviceRenderPanel } from "./components/DeviceRenderPanel"
+import type { ProjectJson } from "../../Renderer/src/data/projectAdapter"
 import { MusicSearch } from "./components/MusicSearch"
 import { TimelineTrack } from "./components/TimelineTrack"
 import { arrayMove } from "@dnd-kit/sortable"
@@ -214,6 +216,14 @@ export default function App() {
      musicStartInTrack, musicEndInReel, fadeOutDuration, clipAudioOn, projectTitle, aspectRatio]
   )
 
+  // Making the video on this device needs no uploads: local clips count.
+  const deviceValidationErrors = useMemo(
+    () => validateProjectForExport(buildDeviceProject() as unknown as ProjectData),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clips, intro, outro, scoreboard, goals, musicTrack, musicVolume, musicStartInReel,
+     musicStartInTrack, musicEndInReel, fadeOutDuration, clipAudioOn, projectTitle, aspectRatio]
+  )
+
   const canRender =
     validationErrors.length === 0 &&
     renderState.status !== "submitting" &&
@@ -250,6 +260,23 @@ export default function App() {
   }
 
   // ── Serialisation ──────────────────────────────────────────────────────────
+
+  // The same project for rendering on this device: local files keep their
+  // blob: addresses (nothing is uploaded), uploaded ones their https: ones.
+  function buildDeviceProject(): ProjectJson {
+    const snap = buildProjectSnapshot()
+    const local = (url: string) => (url.startsWith("http") ? unwrapProxyUrl(url) : url)
+    return {
+      ...snap,
+      clips: snap.clips.map((c) => {
+        const url = clips.find((x) => x.id === c.id)?.url ?? ""
+        return { ...c, src: url ? local(url) : undefined }
+      }),
+      intro: { ...snap.intro, homeBadgeUrl: intro.homeBadgeUrl ? local(intro.homeBadgeUrl) : "", awayBadgeUrl: intro.awayBadgeUrl ? local(intro.awayBadgeUrl) : "" },
+      outro: { ...snap.outro, sponsorLogoUrls: outro.sponsorLogoUrls.filter(Boolean).map(local) },
+      music: { ...snap.music, ...(musicTrack?.url ? { musicUrl: local(musicTrack.url) } : {}) },
+    } as unknown as ProjectJson
+  }
 
   function buildProjectSnapshot(): ProjectData {
     return {
@@ -1815,10 +1842,18 @@ export default function App() {
 
             {/* Validation panel */}
             <div className="mx-auto mt-4 w-full max-w-2xl">
-              <ValidationPanel errors={validationErrors} />
+              <ValidationPanel errors={deviceValidationErrors} />
             </div>
 
-            {/* Render panel */}
+            {/* Make the video on this device (preferred: no upload) */}
+            <div className="mx-auto mt-4 w-full max-w-2xl">
+              <DeviceRenderPanel getProject={buildDeviceProject} presetId={aspectRatio}
+                disabled={deviceValidationErrors.length > 0} disabledReason={deviceValidationErrors.join(" · ")}
+                fileName={projectTitle.trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-") || "highlight"}
+                caption={[scoreboard.homeTeamName && scoreboard.awayTeamName ? `${scoreboard.homeTeamName} ${scoreboard.homeScore ?? 0} - ${scoreboard.awayScore ?? 0} ${scoreboard.awayTeamName}` : projectTitle].join("")} />
+            </div>
+
+            {/* Render panel (server render) */}
             <div className="mx-auto mt-4 w-full max-w-2xl">
               <RenderPanel renderState={renderState}
                 fileName={projectTitle.trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-") || "highlight"}

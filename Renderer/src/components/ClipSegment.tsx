@@ -1,5 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, OffthreadVideo, useCurrentFrame, interpolate } from 'remotion';
+import { Video as BrowserVideo } from '@remotion/media';
 import type { ClipData } from '../types/reel';
 
 /** Number of frames for fade-in at clip start and fade-out at clip end. */
@@ -25,6 +26,8 @@ type ClipSegmentProps = ClipData & {
   durationFrames: number;
   /** If true, play the clip's original audio track (global setting). Default false. */
   clipAudioOn?: boolean;
+  /** "browser" when rendering on the user's device (see HighlightReelData.mediaMode). */
+  mediaMode?: 'server' | 'browser';
 };
 
 /**
@@ -40,6 +43,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
   durationFrames,
   clipAudioOn = false,
   muteAudio = false,
+  mediaMode = 'server',
 }) => {
   const frame = useCurrentFrame();
   const trimBeforeFrames = Math.round(trimStart * fps);
@@ -87,6 +91,21 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
 
   // A clip is muted if the per-clip flag is set OR the global clipAudioOn is false.
   const isMuted = !clipAudioOn || muteAudio;
+
+  if (mediaMode === 'browser') {
+    return (
+      <AbsoluteFill style={{ opacity }}>
+        <BrowserVideo
+          src={src}
+          trimBefore={trimBeforeFrames}
+          trimAfter={trimAfterFrames}
+          objectFit="cover"
+          style={{ width: '100%', height: '100%' }}
+          muted={isMuted}
+        />
+      </AbsoluteFill>
+    );
+  }
 
   return (
     <AbsoluteFill style={{ opacity }}>

@@ -12,7 +12,6 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
   homeScore = 0,
   awayScore = 0,
   clockOrPeriod = '',
-  label,
   scorerName,
   scorerSide,
 }) => {

@@ -15,15 +15,15 @@
   "type": "commonjs",
   "dependencies": {
     "@google-cloud/storage": "^7.19.0",
-    "@remotion/bundler": "^4.0.435",
-    "@remotion/lambda": "^4.0.435",
-    "@remotion/renderer": "^4.0.435",
+    "@remotion/bundler": "4.0.544",
+    "@remotion/lambda": "4.0.544",
+    "@remotion/renderer": "4.0.544",
     "better-sqlite3": "^12.8.0",
     "cors": "^2.8.5",
     "dotenv": "^17.3.1",
     "express": "^4.19.2",
     "pino": "^10.3.1",
-    "remotion": "^4.0.435",
+    "remotion": "4.0.544",
     "zod": "^4.3.6"
   },
   "devDependencies": {

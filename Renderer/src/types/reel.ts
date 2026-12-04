@@ -139,6 +139,12 @@ export type OutroCardData = {
 
 /** Full highlight reel input — matches editor export shape */
 export type HighlightReelData = {
+  /**
+   * Where the reel is rendered. "browser" (rendering on the user's device with
+   * @remotion/web-renderer) uses @remotion/media's Video and Audio; anything
+   * else uses OffthreadVideo / Audio as the render server always has.
+   */
+  mediaMode?: 'server' | 'browser';
   /** Intro card shown first */
   intro: IntroCardData;
   /** Outro card shown last */
