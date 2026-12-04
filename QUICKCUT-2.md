@@ -147,6 +147,32 @@ Do these before phase 4, in this order:
    "Render on server" tucked underneath; problems box only when blocking.
 6. Timeline fits itself; replace the zoom slider with "zoom to clip".
 
+## 2d. Product direction (agreed December 2026)
+
+- **Free highlights for everyone**, no account, nothing uploaded. Keep the
+  server renderer, Firebase and Railway as a fallback for a few weeks; add a
+  server-render counter, and if it's rarely used: move music search to a
+  Vercel function, remove server rendering, Firebase and accounts, and shut
+  down Railway.
+- **Analysis (phase 4) is the paid extra**: start with a yearly club/team
+  licence unlocked by a code (checked by a tiny Vercel function), then a
+  free trial; app-store purchase later if wanted. Give it free to a few
+  friendly clubs for feedback first.
+- Before charging: check Remotion's licence terms for paid use, and music
+  licences.
+- **Launch checklist**: simpler UI (2c), iPhone testing, optional "Made with
+  QuickCut" end card (on by default), installable app (PWA), privacy and
+  safeguarding page, one-page site with a 30 s demo reel. Google Play later
+  ($25); Apple App Store only once demand is proven ($99/year).
+- Pitch: "Match highlights in 5 minutes, on your phone. Free. Your footage
+  never leaves your device." Start with Ambassadors teams, then opposing
+  clubs, leagues, the county FA, and Veo/club volunteer groups.
+- Owner to-do (settings): Railway JWT_SECRET and CORS_ORIGIN, Firebase
+  Storage rules, Vercel failure emails, consider removing
+  .github/workflows/auto-merge-claude.yml.
+- Small follow-ups: "clear old footage" (IndexedDB copies of big files fill
+  phones), tell coaches to download short clips from Veo.
+
 ## 3. Principles
 
 Standalone and club-neutral; speed over feature count; local-first processing
