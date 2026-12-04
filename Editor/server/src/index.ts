@@ -9,6 +9,7 @@ import { ProjectSchema } from "./projectSchema"
 import { validateProjectForRender } from "./validateProject"
 import {
   createJob,
+  canViewJob,
   getJob,
   updateJob,
   getActiveJobCount,
@@ -44,7 +45,13 @@ const rendersDir = process.env.RENDERS_DIR
 // BETA_TOKEN — acts as a bypass token (X-Beta-Token header or ?bypass= URL param)
 const BETA_TOKEN = process.env.BETA_TOKEN || null
 // JWT_SECRET — signs tokens issued by POST /api/auth/login
-const JWT_SECRET = process.env.JWT_SECRET || "dev-secret-change-in-prod"
+// Without one set, a random secret is made for this run: sign-ins then last
+// until the server restarts, instead of anyone being able to forge tokens
+// with a well-known default.
+const JWT_SECRET = process.env.JWT_SECRET && process.env.JWT_SECRET !== "dev-secret-change-in-prod"
+  ? process.env.JWT_SECRET
+  : crypto.randomBytes(32).toString("hex")
+if (!process.env.JWT_SECRET) console.warn("[auth] JWT_SECRET is not set: using a random secret, so sign-ins reset when the server restarts.")
 // USERS — comma-separated list of email:password pairs, e.g. "alice@test.com:pass1,bob@test.com:pass2"
 const USERS_RAW = process.env.USERS || ""
 
@@ -368,6 +375,15 @@ app.get("/api/auth/me", (req, res) => {
   res.json({ email: fresh.email, tier: fresh.tier, renders_used: fresh.renders_this_month, render_limit: limit })
 })
 
+// Who is making this request, for render-job ownership: the signed-in
+// account, "beta" for the shared beta token, or null when auth is off.
+function requesterOf(res: express.Response): string | null {
+  const payload = res.locals.jwtPayload as Record<string, unknown> | undefined
+  if (typeof payload?.email === "string") return payload.email.toLowerCase()
+  if (res.locals.isBypass) return "beta"
+  return null
+}
+
 // ── POST /api/render ──────────────────────────────────────────────────────────
 app.post("/api/render", async (req, res) => {
   const parsed = ProjectSchema.safeParse(req.body)
@@ -418,7 +434,7 @@ app.post("/api/render", async (req, res) => {
     return
   }
 
-  const job = createJob()
+  const job = createJob(requesterOf(res))
   if (userEmail) incrementRendersThisMonth(userEmail)
 
   // HTTP 202 Accepted — job is queued, poll GET /api/render/:jobId for status.
@@ -466,7 +482,9 @@ app.post("/api/render", async (req, res) => {
 // ── GET /api/render/:jobId ────────────────────────────────────────────────────
 app.get("/api/render/:jobId", (req, res) => {
   const { jobId } = req.params
-  const job: RenderJobResponse | undefined = getJob(jobId)
+  // Only whoever started the render can follow it (404 either way, so job
+  // ids can't be probed).
+  const job: RenderJobResponse | undefined = canViewJob(jobId, requesterOf(res)) ? getJob(jobId) : undefined
 
   if (!job) {
     const body: ErrorResponse = { error: "Job not found" }

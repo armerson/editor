@@ -161,13 +161,13 @@ const CumulativeScoreboard: React.FC<{
   const isNonNormalClip =
     !currentClip || currentClip.role === 'intro' || currentClip.role === 'outro';
 
-  const clipShowScoreboard = isNonNormalClip
+  const clipShowScoreboard = isNonNormalClip || !currentClip
     ? false
     : currentClip.showScoreboard === undefined
       ? true
       : Boolean(currentClip.showScoreboard);
   const clipMinuteMarker = currentClip?.minuteMarker;
-  const clipAllowsScorer = isNonNormalClip
+  const clipAllowsScorer = isNonNormalClip || !currentClip
     ? false
     : currentClip.showScorerAfterGoal === undefined
       ? true
@@ -259,9 +259,8 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
   const normalClips = clips.filter(c => !c.role || c.role === 'normal');
   const outroRoleClips = clips.filter(c => c.role === 'outro');
 
-  const outroDurationFrames = props.outro?.durationSeconds > 0
-    ? Math.ceil(props.outro.durationSeconds * fps)
-    : 0;
+  const outroSeconds = props.outro?.durationSeconds ?? 0;
+  const outroDurationFrames = outroSeconds > 0 ? Math.ceil(outroSeconds * fps) : 0;
 
   // Build clip start frames using the shared helper (mirrors App.tsx reelClipStartTimes).
   const { allOrderedClips, clipStartFrames, normalClipsStartFrame } = buildClipStartFrames({

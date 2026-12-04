@@ -46,6 +46,9 @@ for (const sql of [
   `ALTER TABLE users ADD COLUMN tier TEXT NOT NULL DEFAULT 'free'`,
   `ALTER TABLE users ADD COLUMN renders_this_month INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE users ADD COLUMN renders_period_start TEXT NOT NULL DEFAULT (strftime('%Y-%m-01', 'now'))`,
+  // Who started a render job (account email, or "beta" for the shared beta
+  // token). Older jobs have none and stay readable.
+  `ALTER TABLE render_jobs ADD COLUMN owner TEXT`,
 ]) {
   try { db.exec(sql) } catch { /* column already exists — safe to ignore */ }
 }

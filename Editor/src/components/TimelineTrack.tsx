@@ -7,7 +7,6 @@ import {
 } from "@dnd-kit/core"
 import type { DragEndEvent } from "@dnd-kit/core"
 import {
-  arrayMove,
   horizontalListSortingStrategy,
   SortableContext,
   useSortable,
@@ -682,5 +681,3 @@ export function TimelineTrack({
   )
 }
 
-/** Re-export arrayMove for use in App */
-export { arrayMove }

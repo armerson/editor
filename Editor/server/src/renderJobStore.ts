@@ -10,15 +10,16 @@ type JobRow = {
   progress: number
   download_url: string | null
   error: string | null
+  owner?: string | null
   created_at: string
   updated_at: string
 }
 
 // ─── Prepared statements ─────────────────────────────────────────────────────
 
-const stmtInsert = db.prepare<[string, string, string]>(`
-  INSERT INTO render_jobs (id, status, created_at, updated_at)
-  VALUES (?, 'queued', ?, ?)
+const stmtInsert = db.prepare<[string, string | null, string, string]>(`
+  INSERT INTO render_jobs (id, owner, status, created_at, updated_at)
+  VALUES (?, ?, 'queued', ?, ?)
 `)
 
 const stmtSelect = db.prepare<[string], JobRow>(`
@@ -43,12 +44,22 @@ const stmtRecoverInterrupted = db.prepare<[string]>(`
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-export function createJob(): RenderJobResponse {
+export function createJob(owner: string | null = null): RenderJobResponse {
   const id = crypto.randomUUID()
   const now = new Date().toISOString()
-  stmtInsert.run(id, now, now)
+  stmtInsert.run(id, owner, now, now)
   logger.info({ jobId: id }, "job created")
   return jobToResponse(stmtSelect.get(id)!)
+}
+
+/**
+ * Whether `requester` may see a job: its owner only. Jobs from before owners
+ * were recorded (owner null) stay visible, so links already shared keep working.
+ */
+export function canViewJob(id: string, requester: string | null): boolean {
+  const row = stmtSelect.get(id)
+  if (!row) return false
+  return !row.owner || row.owner === requester
 }
 
 export function getJob(id: string): RenderJobResponse | undefined {

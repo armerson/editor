@@ -38,7 +38,9 @@ const API_BASE = normaliseBase(import.meta.env.VITE_RENDER_API_BASE ?? "http://l
 function apiHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const jwt = localStorage.getItem("auth_jwt")
   if (jwt) return { "Authorization": `Bearer ${jwt}`, ...extra }
-  const bypass = localStorage.getItem("beta_token") ?? (import.meta.env.VITE_BETA_TOKEN as string | undefined) ?? ""
+  // The beta token is never built into the app (that would publish it to
+  // every visitor): testers enter it once, or open a ?bypass= link.
+  const bypass = localStorage.getItem("beta_token") ?? ""
   return { ...(bypass ? { "X-Beta-Token": bypass } : {}), ...extra }
 }
 

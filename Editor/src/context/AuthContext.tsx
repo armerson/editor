@@ -61,7 +61,7 @@ export function AuthProvider({
 
   // Keep onLogout stable so logout useCallback doesn't recreate on every render
   const onLogoutRef = useRef(onLogout)
-  onLogoutRef.current = onLogout
+  useEffect(() => { onLogoutRef.current = onLogout }, [onLogout])
 
   const logout = useCallback(() => {
     clearAuth()
@@ -100,6 +100,7 @@ export function AuthProvider({
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- the hook belongs with its provider
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error("useAuth must be used within AuthProvider")

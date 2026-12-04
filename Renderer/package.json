@@ -9,7 +9,8 @@
     "render:landscape": "remotion render src/index.ts HighlightReel --props='{\"presetId\":\"landscape\"}'",
     "render:square": "remotion render src/index.ts HighlightReel --props='{\"presetId\":\"square\"}'",
     "render:vertical": "remotion render src/index.ts HighlightReel --props='{\"presetId\":\"vertical\"}'",
-    "upgrade": "remotion upgrade"
+    "upgrade": "remotion upgrade",
+    "test": "vitest run"
   },
   "dependencies": {
     "react": "^18.2.0",
@@ -24,6 +25,7 @@
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "eslint": "^8.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^3.2.4"
   }
 }

@@ -76,9 +76,9 @@ export function getClipDurationSeconds(clip: TimingClip): number {
 
 // ─── Reel start-frame map ─────────────────────────────────────────────────────
 
-export type ClipStartFrameResult = {
+export type ClipStartFrameResult<C extends TimingClip = TimingClip> = {
   /** All clips in reel playback order: intro-role → normal → outro-role */
-  allOrderedClips: TimingClip[];
+  allOrderedClips: C[];
   /**
    * clipStartFrames[i] is the absolute reel frame at which allOrderedClips[i]
    * begins playback.  Indices align 1-to-1 with allOrderedClips.
@@ -99,17 +99,17 @@ export type ClipStartFrameResult = {
  *
  * This exactly mirrors the layout in Editor/src/App.tsx (`reelClipStartTimes`).
  */
-export function buildClipStartFrames(params: {
-  introRoleClips: TimingClip[];
-  normalClips: TimingClip[];
-  outroRoleClips: TimingClip[];
+export function buildClipStartFrames<C extends TimingClip>(params: {
+  introRoleClips: C[];
+  normalClips: C[];
+  outroRoleClips: C[];
   introDurationFrames: number;
   outroDurationFrames: number;
   fps: number;
-}): ClipStartFrameResult {
+}): ClipStartFrameResult<C> {
   const { introRoleClips, normalClips, outroRoleClips, introDurationFrames, outroDurationFrames, fps } = params;
 
-  const allOrderedClips: TimingClip[] = [
+  const allOrderedClips: C[] = [
     ...introRoleClips,
     ...normalClips,
     ...outroRoleClips,

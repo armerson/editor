@@ -52,7 +52,8 @@ import { CropOverlay } from "./components/CropOverlay"
 import { ValidationPanel } from "./components/ValidationPanel"
 import { RenderPanel } from "./components/RenderPanel"
 import { MusicSearch } from "./components/MusicSearch"
-import { TimelineTrack, arrayMove } from "./components/TimelineTrack"
+import { TimelineTrack } from "./components/TimelineTrack"
+import { arrayMove } from "@dnd-kit/sortable"
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60)

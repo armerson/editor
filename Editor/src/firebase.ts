@@ -12,31 +12,13 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 }
 
-// Precise runtime env debugging
-// These logs let us see exactly what Vite injected at build time.
-// They will appear once in the browser console on first import.
-// NOTE: These are for local debugging; do not ship them to production as-is.
-// If you do, be aware they will expose your Firebase client config in DevTools.
-// (Firebase client config is generally safe to expose.)
-// Env values:
-//  - apiKey, projectId, storageBucket are required for Storage to work.
-console.log("[firebase] env apiKey =", import.meta.env.VITE_FIREBASE_API_KEY)
-console.log("[firebase] env projectId =", import.meta.env.VITE_FIREBASE_PROJECT_ID)
-console.log("[firebase] env storageBucket =", import.meta.env.VITE_FIREBASE_STORAGE_BUCKET)
-console.log("[firebase] config object =", firebaseConfig)
-
 /** True if all required Firebase config env vars are set. */
 export function isFirebaseConfigured(): boolean {
   const apiKeyOk = !!firebaseConfig.apiKey
   const projectIdOk = !!firebaseConfig.projectId
   const storageBucketOk = !!firebaseConfig.storageBucket
 
-  console.log("[firebase] apiKey ok =", apiKeyOk)
-  console.log("[firebase] projectId ok =", projectIdOk)
-  console.log("[firebase] storageBucket ok =", storageBucketOk)
-
   const ok = apiKeyOk && projectIdOk && storageBucketOk
-  console.log("[firebase] isConfigured =", ok)
   return ok
 }
 
