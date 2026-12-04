@@ -165,6 +165,8 @@ export type HighlightReelData = {
   scoreboard?: ScoreboardOverlayData;
   /** Optional lower-thirds overlay config */
   lowerThirds?: LowerThirdsOverlayData;
+  /** Show "Made with QuickCut" on the outro card. */
+  credit?: boolean;
   /** Goal replay settings (slow motion by default). */
   replay?: { slowMotion?: boolean };
   /** Optional FPS override (default 30) */

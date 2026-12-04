@@ -101,6 +101,8 @@ export type ProjectJson = {
   goals?: unknown[]
   /** Goal replays: slow motion unless slowMotion is false. */
   replay?: { slowMotion?: boolean }
+  /** "Made with QuickCut" on the outro card. */
+  credit?: boolean
   transitions?: unknown[]
   [key: string]: unknown
 }
@@ -353,6 +355,7 @@ export function projectJsonToHighlightReelData(
     clips: reelClips,
     goals,
     replay,
+    credit: project.credit === true,
     music,
     scoreboard,
     lowerThirds,

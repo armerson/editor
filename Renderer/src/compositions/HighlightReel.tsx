@@ -445,6 +445,7 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
               opponent={props.intro?.opponent}
               homeBadgeUrl={props.intro?.homeBadgeUrl ?? props.intro?.imageUrl}
               awayBadgeUrl={props.intro?.awayBadgeUrl}
+              credit={props.credit}
             />
           </Sequence>
         );

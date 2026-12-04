@@ -109,6 +109,8 @@ export type ProjectData = {
   transitions?: Array<{ type?: string; durationSeconds?: number }>
   /** Goal replays: slow motion unless slowMotion is false. */
   replay?: { slowMotion: boolean }
+  /** "Made with QuickCut" on the outro card. */
+  credit?: boolean
 }
 
 // ── Club profile ──────────────────────────────────────────────────────────────

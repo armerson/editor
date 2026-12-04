@@ -1,39 +1,61 @@
-// QuickCut Match — Service Worker
-// Strategy: stale-while-revalidate for same-origin GET requests.
-// Cross-origin requests (render API, Firebase, CDN) are never cached.
+// QuickCut Match: service worker (installable app + offline use).
+//
+// - Pages: network first, so an update shows on the next open; the cached
+//   copy is used only when offline.
+// - /assets/* (file names include a content hash, so they never change):
+//   cache first.
+// - Everything else same-origin: network first, cache as offline fallback.
+// - Other origins (render server, Firebase, music) and blob: are never cached.
+const CACHE = 'quickcut-v2'
 
-const CACHE = 'quickcut-v1'
-
-// Pre-cache the app shell on install so the app opens offline
+// Save the page and the code it loads, so the app opens offline after the first visit.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.add('/')))
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE)
+    const page = await fetch('/', { cache: 'no-store' })
+    const html = await page.clone().text()
+    await cache.put('/', page)
+    const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])
+    await cache.addAll([...new Set(assets), '/manifest.json', '/icon-192.png', '/logo.png'])
+  })())
   self.skipWaiting()
 })
 
-// Delete old cache versions on activate
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    )
-  )
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))))
   self.clients.claim()
 })
 
-// Stale-while-revalidate: serve cached immediately, update cache from network
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return
-  // Only cache same-origin (skip API, Firebase, Jamendo, etc.)
-  if (new URL(e.request.url).origin !== self.location.origin) return
+async function networkFirst(request, fallbackUrl) {
+  const cache = await caches.open(CACHE)
+  try {
+    const res = await fetch(request)
+    if (res.ok) cache.put(fallbackUrl ?? request, res.clone())
+    return res
+  } catch {
+    return (await cache.match(fallbackUrl ?? request, { ignoreVary: true })) ?? Response.error()
+  }
+}
 
-  e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(e.request)
-      const networkFetch = fetch(e.request).then((res) => {
-        if (res.ok) cache.put(e.request, res.clone())
-        return res
-      }).catch(() => null)
-      return cached ?? await networkFetch
-    })
-  )
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE)
+  const hit = await cache.match(request, { ignoreVary: true, ignoreSearch: false })
+  if (hit) return hit
+  try {
+    const res = await fetch(request)
+    if (res.ok) cache.put(request, res.clone())
+    return res
+  } catch {
+    return Response.error()
+  }
+}
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin) return
+  if (req.mode === 'navigate') { e.respondWith(networkFirst(req, '/')); return }
+  if (url.pathname.startsWith('/assets/')) { e.respondWith(cacheFirst(req)); return }
+  e.respondWith(networkFirst(req))
 })

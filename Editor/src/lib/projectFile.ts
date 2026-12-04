@@ -42,6 +42,8 @@ export type EditorState = {
   music: MusicState
   /** Goal replays in slow motion (true) or at normal speed. */
   replaySlowMotion: boolean
+  /** "Made with QuickCut" on the outro card. */
+  credit?: boolean
 }
 
 /**
@@ -121,6 +123,7 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
     },
     transitions: s.clips.map(() => ({ type: "cut", durationSeconds: 0 })),
     replay: { slowMotion: s.replaySlowMotion },
+    credit: s.credit ?? false,
   }
 }
 

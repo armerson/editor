@@ -19,7 +19,7 @@ const OutroLayer = ({ data, durationFrames }: Layer) =>
   data.outro ? (
     <OutroCard finalScore={data.outro.finalScore} sponsorLogoUrls={data.outro.sponsorLogoUrls} durationSeconds={data.outro.durationSeconds}
       durationFrames={durationFrames} fps={FPS} homeTeam={data.intro?.title} opponent={data.intro?.opponent}
-      homeBadgeUrl={data.intro?.homeBadgeUrl ?? data.intro?.imageUrl} awayBadgeUrl={data.intro?.awayBadgeUrl} />
+      homeBadgeUrl={data.intro?.homeBadgeUrl ?? data.intro?.imageUrl} awayBadgeUrl={data.intro?.awayBadgeUrl} credit={data.credit} />
   ) : null
 
 const ScoreLayer = (props: ScoreboardOverlayData) => <ScoreboardOverlay {...props} />

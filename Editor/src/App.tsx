@@ -34,6 +34,7 @@ import {
 } from "./lib/projectFile"
 import { formatTime } from "./lib/format"
 import { StepNav, type Step } from "./components/StepNav"
+import { StorageTidy } from "./components/StorageTidy"
 import { imageFileToDataUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 
@@ -112,7 +113,7 @@ export default function App() {
   const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0 })
 
   // ── Derived ─────────────────────────────────────────────────────────────────
-  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion }
+  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, credit: settings.credit }
   const effectiveIntroDuration = introEnabled ? intro.durationSeconds : 0
   const effectiveOutroDuration = outro.enabled ? outro.durationSeconds : 0
   const playbackClips = useMemo(
@@ -923,6 +924,12 @@ export default function App() {
                   <button type="button" onClick={handleExportProject} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs hover:bg-neutral-800">Export project file</button>
                 </div>
                 <p className="text-[11px] text-neutral-500">Your reel already saves itself on this device as you work.</p>
+                <label className="flex cursor-pointer items-center gap-2 border-t border-neutral-800 pt-2.5">
+                  <input type="checkbox" checked={settings.credit} onChange={(e) => setSettings({ credit: e.target.checked })} className="h-3.5 w-3.5 accent-yellow-500" />
+                  <span className="text-xs text-neutral-300">Show “Made with QuickCut” on the outro (helps other clubs find it)</span>
+                </label>
+                <StorageTidy keep={[...clips.map((c) => c.id), MUSIC_IDB_KEY]} onDone={toast} />
+                <a href="/privacy.html" target="_blank" rel="noreferrer" className="block border-t border-neutral-800 pt-2.5 text-[11px] text-neutral-400 underline">Privacy and safeguarding</a>
                 {renderState.status === "idle" && (
                   <div className="border-t border-neutral-800 pt-2.5">
                     <p className="mb-2 text-[11px] text-neutral-500">Device too slow or not supported? The server can make it instead. This uploads your clips and uses a render from your allowance.</p>

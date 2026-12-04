@@ -12,6 +12,8 @@ type OutroCardProps = OutroCardData & {
   opponent?: string;
   homeBadgeUrl?: string;
   awayBadgeUrl?: string;
+  /** Small "Made with QuickCut" line at the bottom (clubs can turn it off). */
+  credit?: boolean;
 };
 
 export const OutroCard: React.FC<OutroCardProps> = ({
@@ -22,6 +24,7 @@ export const OutroCard: React.FC<OutroCardProps> = ({
   opponent,
   homeBadgeUrl,
   awayBadgeUrl,
+  credit = false,
 }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
@@ -168,8 +171,8 @@ export const OutroCard: React.FC<OutroCardProps> = ({
         flexShrink: 0,
       }} />
 
-      {/* Thanks heading */}
-      <span style={{
+      {/* Thanks heading (only when there are sponsors to thank) */}
+      {validLogos.length > 0 && <span style={{
         ...fadeUp(thanksDelay),
         fontSize: Math.round(37 * s),
         fontWeight: 600,
@@ -178,7 +181,7 @@ export const OutroCard: React.FC<OutroCardProps> = ({
         marginBottom: Math.round(24 * s),
       }}>
         Thanks to our Sponsors
-      </span>
+      </span>}
 
       {/* Sponsor logos */}
       {validLogos.length > 0 && (
@@ -212,6 +215,11 @@ export const OutroCard: React.FC<OutroCardProps> = ({
               />
             </div>
           ))}
+        </div>
+      )}
+      {credit && (
+        <div style={{ position: 'absolute', bottom: Math.round(28 * s), left: 0, right: 0, textAlign: 'center', fontFamily: 'system-ui, -apple-system, sans-serif', fontSize: Math.round(22 * s), letterSpacing: Math.round(2 * s), color: 'rgba(255,255,255,0.38)' }}>
+          Made with QuickCut
         </div>
       )}
     </AbsoluteFill>

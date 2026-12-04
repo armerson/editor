@@ -173,6 +173,12 @@ fits itself with a "Zoom in to trim" toggle. The original list:
 - Owner to-do (settings): Railway JWT_SECRET and CORS_ORIGIN, Firebase
   Storage rules, Vercel failure emails, consider removing
   .github/workflows/auto-merge-claude.yml.
+- Launch items done: installable app (icons, manifest, offline helper that
+  always loads the newest version when online and opens offline),
+  optional "Made with QuickCut" outro credit (Video → Other options; on by
+  default), "Free up space" for stored clips, privacy and safeguarding page
+  (`/privacy.html`). Still to do: iPhone testing, one-page site and demo reel,
+  and deciding whether to drop the beta sign-in screen for a free launch.
 - Small follow-ups: "clear old footage" (IndexedDB copies of big files fill
   phones), tell coaches to download short clips from Veo.
 

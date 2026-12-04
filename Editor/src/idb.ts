@@ -51,3 +51,14 @@ export async function idbDelete(id: string): Promise<void> {
     tx.onerror = () => reject(tx.error)
   })
 }
+
+/** Ids of every file kept on this device. */
+export async function idbKeys(): Promise<string[]> {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly")
+    const req = tx.objectStore(STORE).getAllKeys()
+    req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String))
+    req.onerror = () => reject(req.error)
+  })
+}
