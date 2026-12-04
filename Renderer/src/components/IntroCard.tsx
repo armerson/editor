@@ -162,6 +162,8 @@ export const IntroCard: React.FC<IntroCardProps> = ({
   const homeName = title;
   const subtitleParts = subtitle ? subtitle.split(' · ') : [];
   const awayName = opponentProp ?? (hasBothBadges ? subtitleParts[0] ?? '' : '');
+  // Home v away whenever there's an opponent (a placeholder stands in for a missing badge).
+  const showAway = hasBothBadges || awayName.trim() !== '';
 
   let score: string;
   let matchDate: string;
@@ -266,10 +268,8 @@ export const IntroCard: React.FC<IntroCardProps> = ({
           </span>
         </div>
 
-        {/* VS + Away team — only rendered in dual-badge mode, matching editor behaviour.
-            Previously VS was always present in the flex row, which shifted the home badge
-            off-centre in single-badge mode. Now both elements are conditional. */}
-        {hasBothBadges && (
+        {/* VS + away team: shown when there's an opponent or an away badge. */}
+        {showAway && (
           <>
             <div
               style={{
@@ -454,22 +454,6 @@ export const IntroCard: React.FC<IntroCardProps> = ({
         </div>
       )}
 
-      {/* Legacy: title-only mode (no badges at all) */}
-      {!hasBothBadges && !effectiveHomeBadge && !effectiveAwayBadge && (
-        <h1
-          style={{
-            fontFamily: 'system-ui, -apple-system, sans-serif',
-            fontSize: Math.round(64 * s),
-            fontWeight: 700,
-            color: '#fff',
-            margin: 0,
-            textAlign: 'center',
-            opacity: homeLabelOpacity,
-          }}
-        >
-          {title}
-        </h1>
-      )}
     </AbsoluteFill>
   );
 };
