@@ -53,7 +53,7 @@ export async function checkLocalRender(presetId: string | undefined, quality: Lo
 // Browsers without a built-in AAC encoder (e.g. Firefox, some Linux builds)
 // get Mediabunny's WebAssembly one, loaded only when needed.
 let aacReady: Promise<void> | null = null
-function ensureAacEncoder() {
+export function ensureAacEncoder() {
   aacReady ??= (async () => {
     try {
       const { canEncodeAudio } = await import("mediabunny")

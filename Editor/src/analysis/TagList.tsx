@@ -14,11 +14,16 @@ type Props = {
   onChange: (tag: Tag) => void
   onDelete: (id: string) => void
   onPlayClip: (tag: Tag) => void
+  onAddToPlaylist: (tag: Tag) => void
+  playlistName?: string
+  recordingId: string | null
+  onRecord: (tag: Tag) => void
+  onRemoveCommentary: (tag: Tag) => void
 }
 
 const UNCATEGORISED: Category = { id: "", name: "Uncategorised", color: "#737373" }
 
-export function TagList({ tags, categories, players, sources, selectedId, currentTime, onSelect, onChange, onDelete, onPlayClip }: Props) {
+export function TagList({ tags, categories, players, sources, selectedId, currentTime, onSelect, onChange, onDelete, onPlayClip, onAddToPlaylist, playlistName, recordingId, onRecord, onRemoveCommentary }: Props) {
   const cat = (id: string) => categories.find((c) => c.id === id) ?? UNCATEGORISED
   const duration = (t: Tag) => sources.find((s) => s.id === t.sourceId)?.duration ?? 0
   if (tags.length === 0) return <p className="rounded-xl border border-dashed border-neutral-800 p-4 text-center text-xs text-neutral-500">No tagged moments yet. Play the match and tap a category as things happen.</p>
@@ -36,6 +41,7 @@ export function TagList({ tags, categories, players, sources, selectedId, curren
               <span className="min-w-0 flex-1 truncate text-xs text-neutral-200">
                 {c.name}{t.players.length ? ` · ${t.players.join(", ")}` : ""}{t.note ? ` · ${t.note}` : ""}
               </span>
+              {t.commentary && <span className="shrink-0 text-[10px]" title="Has voice-over">🎙</span>}
               <span className="shrink-0 text-[10px] tabular-nums text-neutral-500">{Math.round(t.end - t.start)}s</span>
             </button>
             {open && (
@@ -68,6 +74,14 @@ export function TagList({ tags, categories, players, sources, selectedId, curren
                   <button type="button" onClick={() => onChange(setTagBound(t, "end", t.end + 1, duration(t)))} className={small} aria-label="End 1 second later">+1s</button>
                   <button type="button" onClick={() => onPlayClip(t)} className={`${small} border-yellow-600 text-yellow-400`}>▶ Play clip</button>
                   <button type="button" onClick={() => onDelete(t.id)} className={`${small} ml-auto border-red-900 text-red-400`}>Delete</button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <button type="button" onClick={() => onAddToPlaylist(t)} className={small}>+ Playlist{playlistName ? ` “${playlistName}”` : ""}</button>
+                  <button type="button" onClick={() => onRecord(t)} className={`${small} ${recordingId === t.id ? "border-red-600 bg-red-600 text-white" : ""}`}
+                    title="Plays the clip (with freezes and slow motion) while you talk">
+                    {recordingId === t.id ? "■ Stop recording" : t.commentary ? "🎙 Re-record voice-over" : "🎙 Record voice-over"}
+                  </button>
+                  {t.commentary && recordingId !== t.id && <button type="button" onClick={() => onRemoveCommentary(t)} className={`${small} text-neutral-400`}>Remove voice-over ({Math.round(t.commentary.seconds)}s)</button>}
                 </div>
               </div>
             )}

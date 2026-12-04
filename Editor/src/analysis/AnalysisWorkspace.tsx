@@ -7,9 +7,13 @@ import { DrawingLayer } from "./DrawingLayer"
 import { DrawSurface, DrawToolbar, type Tool } from "./Telestrator"
 import {
   CATEGORY_COLOURS, DRAW_COLOURS, addCategory, createTag, crossedFreeze, filterTags, formatClock, matchSource, newProject, parseAnalysisProject, rateAt, removeCategory, setTagBound, visibleDrawings,
-  type AnalysisProject, type AnalysisSource, type Drawing, type Tag,
+  newPlaylist, type AnalysisProject, type AnalysisSource, type Drawing, type Playlist, type Tag,
 } from "./model"
-import { loadAnalysis, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
+import { audioKey, loadAnalysis, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
+import { PlaylistPanel } from "./PlaylistPanel"
+import { ExportPanel } from "./ExportPanel"
+import { buildReel, type ReelItem } from "./render/buildReel"
+import { idbDelete, idbGet, idbSave } from "../idb"
 import { MoreOptions } from "../components/ui"
 import { isVideoFile } from "../lib/media"
 
@@ -38,6 +42,14 @@ export function AnalysisWorkspace({ active }: Props) {
   const [filterCats, setFilterCats] = useState<string[]>([])
   const [filterPlayer, setFilterPlayer] = useState("")
   const [status, setStatus] = useState<string | null>(null)
+  const [panel, setPanel] = useState<"moments" | "playlists" | "export">("moments")
+  const [activePlaylistId, setActivePlaylistId] = useState<string | null>(() => project.playlists[0]?.id ?? null)
+  const [exportWhat, setExportWhat] = useState<string>("shown")
+  // Voice-over
+  const [audioUrls, setAudioUrls] = useState<Record<string, string>>({})
+  const [recordingId, setRecordingId] = useState<string | null>(null)
+  const recorder = useRef<{ rec: MediaRecorder; chunks: Blob[]; tag: Tag; started: number; stream: MediaStream } | null>(null)
+  const liveAudio = useRef<HTMLAudioElement | null>(null)
   const [newCat, setNewCat] = useState({ name: "", color: CATEGORY_COLOURS[6] })
   const player = useRef<PlayerApi | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
@@ -70,7 +82,9 @@ export function AnalysisWorkspace({ active }: Props) {
         if (file) found[s.id] = URL.createObjectURL(file)
         else gone.push(s.id)
       }
-      if (live) { setUrls((u) => ({ ...found, ...u })); setMissing(gone) }
+      const audio: Record<string, string> = {}
+      for (const t of project.tags) if (t.commentary) { const f = await idbGet(audioKey(t.commentary.id)).catch(() => undefined); if (f) audio[t.commentary.id] = URL.createObjectURL(f) }
+      if (live) { setUrls((u) => ({ ...found, ...u })); setMissing(gone); setAudioUrls((a) => ({ ...audio, ...a })) }
     })()
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -131,7 +145,10 @@ export function AnalysisWorkspace({ active }: Props) {
     window.setTimeout(() => player.current?.seek(t.time), t.sourceId !== activeSourceId ? 300 : 0)
   }
 
-  function playClip(t: Tag) {
+  function playClip(t: Tag, withVoice = true) {
+    liveAudio.current?.pause()
+    const url = withVoice && t.commentary ? audioUrls[t.commentary.id] : undefined
+    if (url) { liveAudio.current = new Audio(url); void liveAudio.current.play().catch(() => {}) }
     if (t.sourceId !== activeSourceId) setActiveSourceId(t.sourceId)
     clipEnd.current = t.end
     window.setTimeout(() => { player.current?.seek(t.start); player.current?.play() }, t.sourceId !== activeSourceId ? 300 : 0)
@@ -140,7 +157,7 @@ export function AnalysisWorkspace({ active }: Props) {
   function onTime(t: number) {
     setTime(t)
     const v = player.current?.video()
-    if (clipEnd.current != null && t >= clipEnd.current) { player.current?.pause(); clipEnd.current = null }
+    if (clipEnd.current != null && t >= clipEnd.current) { player.current?.pause(); clipEnd.current = null; if (recorder.current) window.setTimeout(() => stopRecording(), 400) }
     if (coaching && v && !v.paused && activeSourceId) {
       const f = crossedFreeze(project.freezes, activeSourceId, prevTime.current, t)
       if (f) {
@@ -152,6 +169,117 @@ export function AnalysisWorkspace({ active }: Props) {
       if (Math.abs(v.playbackRate - want) > 0.01) v.playbackRate = want
     }
     prevTime.current = t
+  }
+
+  // ── Voice-over: plays the clip (with freezes and slow motion) while recording the microphone ──
+  async function startRecording(t: Tag) {
+    if (recorder.current) { stopRecording(); return }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { say("This browser can't record audio"); return }
+    let stream: MediaStream
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }) } catch { say("Microphone not allowed. Check the browser's permission for this site."); return }
+    const rec = new MediaRecorder(stream)
+    const chunks: Blob[] = []
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
+    recorder.current = { rec, chunks, tag: t, started: performance.now(), stream }
+    rec.start()
+    setRecordingId(t.id)
+    setCoaching(true)
+    playClip(t, false)
+    say("Recording: talk through the clip. It stops at the end of the clip.")
+  }
+
+  function stopRecording() {
+    const r = recorder.current
+    if (!r) return
+    recorder.current = null
+    setRecordingId(null)
+    player.current?.pause()
+    r.rec.onstop = async () => {
+      r.stream.getTracks().forEach((tr) => tr.stop())
+      const blob = new Blob(r.chunks, { type: r.rec.mimeType || "audio/webm" })
+      const seconds = (performance.now() - r.started) / 1000
+      if (seconds < 0.5 || blob.size === 0) return
+      const id = crypto.randomUUID()
+      try { await idbSave(audioKey(id), new File([blob], `${id}.audio`, { type: blob.type })) } catch { say("Couldn't keep the recording on this device"); return }
+      const old = project.tags.find((x) => x.id === r.tag.id)?.commentary
+      if (old) idbDelete(audioKey(old.id)).catch(() => {})
+      setAudioUrls((a) => ({ ...a, [id]: URL.createObjectURL(blob) }))
+      update((p) => ({ ...p, tags: p.tags.map((x) => (x.id === r.tag.id ? { ...x, commentary: { id, seconds } } : x)) }))
+      say(`Voice-over saved (${Math.round(seconds)} s)`)
+    }
+    r.rec.stop()
+  }
+
+  function removeCommentary(t: Tag) {
+    if (!t.commentary) return
+    idbDelete(audioKey(t.commentary.id)).catch(() => {})
+    changeTag({ ...t, commentary: undefined })
+  }
+
+  // ── Playlists ──
+  const activePlaylist = project.playlists.find((p) => p.id === activePlaylistId) ?? null
+  const changePlaylist = (pl: Playlist) => update((p) => ({ ...p, playlists: p.playlists.map((x) => (x.id === pl.id ? pl : x)) }))
+  function addToPlaylist(t: Tag) {
+    let pl = activePlaylist
+    if (!pl) { pl = newPlaylist("Review"); update((p) => ({ ...p, playlists: [...p.playlists, pl!] })); setActivePlaylistId(pl.id) }
+    if (pl.items.some((i) => i.tagId === t.id)) { say(`Already in “${pl.name}”`); return }
+    const next = { ...pl, items: [...pl.items, { id: crypto.randomUUID(), tagId: t.id, title: "", note: "" }] }
+    update((p) => ({ ...p, playlists: p.playlists.some((x) => x.id === next.id) ? p.playlists.map((x) => (x.id === next.id ? next : x)) : [...p.playlists, next] }))
+    say(`Added to “${pl.name}”`)
+  }
+
+  // ── Export ──
+  function branding() {
+    try {
+      const profiles = JSON.parse(localStorage.getItem("editor-club-profiles") ?? "[]") as { id: string; teamName?: string; homeBadgeUrl?: string }[]
+      const last = localStorage.getItem("quickcut-last-branding")
+      const pr = profiles.find((x) => x.id === last) ?? profiles[0]
+      return pr ? { name: pr.teamName, badge: pr.homeBadgeUrl && !pr.homeBadgeUrl.startsWith("blob:") ? pr.homeBadgeUrl : undefined } : undefined
+    } catch { return undefined }
+  }
+  const exportChoice = (() => {
+    const tagById = new Map(project.tags.map((t) => [t.id, t]))
+    if (exportWhat === "selected") return { items: selected ? [{ tag: selected }] : [], heading: undefined, titles: false, fade: true, name: "clip" }
+    if (exportWhat.startsWith("playlist:")) {
+      const pl = project.playlists.find((p) => p.id === exportWhat.slice(9))
+      const items: ReelItem[] = (pl?.items ?? []).flatMap((i) => { const tag = tagById.get(i.tagId); return tag ? [{ tag, title: i.title, note: i.note }] : [] })
+      return { items, heading: pl?.name, titles: pl?.titles ?? true, fade: pl?.transition !== "cut", name: pl?.name ?? "playlist" }
+    }
+    if (exportWhat.startsWith("player:")) {
+      const who = exportWhat.slice(7)
+      return { items: filterTags(project.tags, { player: who }).map((tag) => ({ tag })), heading: who, titles: true, fade: true, name: `${who}-review` }
+    }
+    return { items: visibleTags.map((tag) => ({ tag })), heading: project.title, titles: true, fade: true, name: project.title }
+  })()
+  const reel = buildReel(project, exportChoice.items, {
+    srcFor: (id) => urls[id], commentaryFor: (t) => (t.commentary ? audioUrls[t.commentary.id] : undefined),
+    titles: exportChoice.titles, fade: exportChoice.fade, branding: branding(), heading: exportChoice.heading,
+  })
+
+  /** Saves the current frame with its drawings as a PNG. */
+  async function saveStill() {
+    const v = player.current?.video()
+    if (!v || !v.videoWidth) return
+    const w = 1600, h = 900
+    const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h
+    const ctx = canvas.getContext("2d")!
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h)
+    const scale = Math.min(w / v.videoWidth, h / v.videoHeight)
+    ctx.drawImage(v, (w - v.videoWidth * scale) / 2, (h - v.videoHeight * scale) / 2, v.videoWidth * scale, v.videoHeight * scale)
+    const svg = document.querySelector("[data-drawing-layer]") as SVGSVGElement | null
+    if (svg && shown.length) {
+      const clone = svg.cloneNode(true) as SVGSVGElement
+      clone.setAttribute("width", String(w)); clone.setAttribute("height", String(h)); clone.setAttribute("xmlns", "http://www.w3.org/2000/svg")
+      const img = new Image()
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(clone))
+      await img.decode().catch(() => {})
+      ctx.drawImage(img, 0, 0, w, h)
+    }
+    canvas.toBlob((b) => {
+      if (!b) return
+      const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `${project.title.replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-") || "frame"}-${formatClock(time).replace(/:/g, "-")}.png`; a.click()
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    }, "image/png")
   }
 
   // ── Drawing ──
@@ -334,8 +462,38 @@ export function AnalysisWorkspace({ active }: Props) {
         </div>
       </div>
 
-      {/* Tagged moments */}
+      {/* Moments, playlists and export */}
       <div className="mt-5 md:mt-0">
+        <div className="mb-3 flex gap-1 rounded-xl border border-neutral-800 bg-neutral-900 p-1" role="tablist">
+          {([["moments", `Moments (${project.tags.length})`], ["playlists", `Playlists (${project.playlists.length})`], ["export", "Export"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={panel === id} onClick={() => setPanel(id)}
+              className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${panel === id ? "bg-neutral-200 text-black" : "text-neutral-400 hover:text-neutral-200"}`}>{label}</button>
+          ))}
+        </div>
+        {panel === "playlists" && (
+          <PlaylistPanel playlists={project.playlists} activeId={activePlaylistId} setActiveId={setActivePlaylistId} tags={project.tags} categories={project.categories}
+            onCreate={(name, fromShown) => { const pl = newPlaylist(name, fromShown ? visibleTags.map((t) => t.id) : []); update((p) => ({ ...p, playlists: [...p.playlists, pl] })); setActivePlaylistId(pl.id) }}
+            onChange={changePlaylist} onDelete={(id) => { update((p) => ({ ...p, playlists: p.playlists.filter((x) => x.id !== id) })); setActivePlaylistId(null) }}
+            onPlayItem={(t) => playClip(t)} />
+        )}
+        {panel === "export" && (
+          <div className="space-y-3">
+            <label className="block text-xs text-neutral-300">
+              Make a video of
+              <select value={exportWhat} onChange={(e) => setExportWhat(e.target.value)} className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-xs text-neutral-200">
+                <option value="shown">All moments shown ({visibleTags.length}) – full presentation</option>
+                <option value="selected" disabled={!selected}>The selected moment{selected ? "" : " (open one first)"}</option>
+                {project.playlists.map((pl) => <option key={pl.id} value={`playlist:${pl.id}`}>Playlist: {pl.name} ({pl.items.length})</option>)}
+                {project.players.map((pl) => <option key={pl} value={`player:${pl}`}>Player review: {pl} ({project.tags.filter((t) => t.players.includes(pl)).length})</option>)}
+              </select>
+            </label>
+            <ExportPanel reel={reel.props} fileName={exportChoice.name.replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-") || "analysis"}
+              problem={reel.missing.length ? "Add the match video again (it isn't on this device) to include all clips." : reel.props.segments.length === 0 ? "Nothing to export yet: tag some moments first." : undefined}
+              onBefore={() => player.current?.pause()} />
+            <button type="button" onClick={() => void saveStill()} disabled={!src} className="w-full rounded-lg border border-neutral-700 py-2 text-xs font-semibold text-neutral-200 hover:bg-neutral-800 disabled:opacity-40">📷 Save this frame with drawings (PNG)</button>
+          </div>
+        )}
+        <div hidden={panel !== "moments"}>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-neutral-200">Tagged moments <span className="text-neutral-500">({visibleTags.length}{visibleTags.length !== project.tags.length ? ` of ${project.tags.length}` : ""})</span></h2>
           {project.players.length > 0 && (
@@ -361,7 +519,8 @@ export function AnalysisWorkspace({ active }: Props) {
         </div>
 
         <TagList tags={visibleTags} categories={project.categories} players={project.players} sources={project.sources}
-          selectedId={selectedId} currentTime={time} onSelect={selectTag} onChange={changeTag} onDelete={deleteTag} onPlayClip={playClip} />
+          selectedId={selectedId} currentTime={time} onSelect={selectTag} onChange={changeTag} onDelete={deleteTag} onPlayClip={(t) => playClip(t)}
+          onAddToPlaylist={addToPlaylist} playlistName={activePlaylist?.name} recordingId={recordingId} onRecord={(t) => void startRecording(t)} onRemoveCommentary={removeCommentary} />
 
         <MoreOptions label="Analysis settings">
           <div className="flex items-center gap-2 text-xs text-neutral-300">
@@ -404,6 +563,7 @@ export function AnalysisWorkspace({ active }: Props) {
           </div>
           <p className="text-[11px] text-neutral-500">Saved automatically on this device. Files hold your tags and notes, not the video, so they're small and private.</p>
         </MoreOptions>
+        </div>
       </div>
     </div>
   )

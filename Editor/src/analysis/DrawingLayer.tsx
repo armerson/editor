@@ -117,7 +117,7 @@ export function DrawingLayer({ drawings, selectedId, className = "" }: Props) {
   const ordered = [...drawings].sort((a, b) => Number(b.kind === "spotlight") - Number(a.kind === "spotlight"))
   const sel = drawings.find((d) => d.id === selectedId)
   return (
-    <svg viewBox={`0 0 ${FRAME_W} ${FRAME_H}`} preserveAspectRatio="none" className={`pointer-events-none absolute inset-0 h-full w-full ${className}`} aria-hidden>
+    <svg viewBox={`0 0 ${FRAME_W} ${FRAME_H}`} preserveAspectRatio="none" className={`pointer-events-none absolute inset-0 h-full w-full ${className}`} aria-hidden data-drawing-layer>
       {ordered.map((d) => <Shape key={d.id} d={d} />)}
       {sel && (() => {
         const xs = sel.points.map((p) => p.x * FRAME_W), ys = sel.points.map((p) => p.y * FRAME_H)

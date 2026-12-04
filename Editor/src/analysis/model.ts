@@ -33,7 +33,25 @@ export type Tag = {
   players: string[]
   note: string
   createdAt: number
+  /** Recorded voice-over for this clip (audio kept on the device). */
+  commentary?: { id: string; seconds: number }
 }
+
+export type PlaylistItem = { id: string; tagId: string; title: string; note: string }
+export type Playlist = {
+  id: string
+  name: string
+  items: PlaylistItem[]
+  /** Fade through black between clips, or straight cuts. */
+  transition: "fade" | "cut"
+  /** A short title card (title and note) before each clip. */
+  titles: boolean
+}
+
+/** A piece of an exported clip: play a stretch of video at a speed, or hold one frame. */
+export type Piece =
+  | { kind: "play"; from: number; to: number; rate: number }
+  | { kind: "hold"; at: number; seconds: number }
 
 export type AnalysisProject = {
   version: number
@@ -55,6 +73,8 @@ export type AnalysisProject = {
   freezes: Freeze[]
   /** Stretches played in slow motion. */
   slowMos: SlowMo[]
+  /** Coaching playlists (phase 3). */
+  playlists: Playlist[]
   updatedAt: number
 }
 
@@ -152,7 +172,7 @@ export const CATEGORY_COLOURS = ["#facc15", "#f97316", "#ef4444", "#ec4899", "#a
 const uid = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2))
 
 export function newProject(title = "Match analysis"): AnalysisProject {
-  return { version: ANALYSIS_VERSION, id: uid(), title, sources: [], categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })), tags: [], before: 5, after: 5, players: [], halfTime: {}, drawings: [], freezes: [], slowMos: [], updatedAt: Date.now() }
+  return { version: ANALYSIS_VERSION, id: uid(), title, sources: [], categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })), tags: [], before: 5, after: 5, players: [], halfTime: {}, drawings: [], freezes: [], slowMos: [], playlists: [], updatedAt: Date.now() }
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -231,6 +251,7 @@ export function parseAnalysisProject(raw: string | null): AnalysisProject | null
       drawings: Array.isArray(p.drawings) ? p.drawings.filter((d) => d && Array.isArray(d.points) && d.points.length > 0) : [],
       freezes: Array.isArray(p.freezes) ? p.freezes : [],
       slowMos: Array.isArray(p.slowMos) ? p.slowMos : [],
+      playlists: Array.isArray(p.playlists) ? p.playlists.map((l) => ({ ...l, transition: l.transition === "cut" ? "cut" : "fade", titles: l.titles !== false, items: Array.isArray(l.items) ? l.items : [] })) : [],
       tags: p.tags.filter((t) => t && typeof t.time === "number" && typeof t.start === "number" && typeof t.end === "number").map((t) => ({ ...t, players: Array.isArray(t.players) ? t.players : [], note: t.note ?? "" })),
     } as AnalysisProject
   } catch {
@@ -241,4 +262,43 @@ export function parseAnalysisProject(raw: string | null): AnalysisProject | null
 /** Finds the saved source a newly added file belongs to (same name and size). */
 export function matchSource(sources: AnalysisSource[], file: { name: string; size: number }): AnalysisSource | undefined {
   return sources.find((s) => s.name === file.name && s.size === file.size)
+}
+
+/**
+ * Splits a clip into what the video does: play stretches (normal or slow)
+ * and freeze holds. Used by the exporter and preview, so both agree.
+ */
+export function clipPieces(sourceId: string, start: number, end: number, freezes: Freeze[], slowMos: SlowMo[]): Piece[] {
+  const cuts = new Set<number>([start, end])
+  for (const m of slowMos) if (m.sourceId === sourceId) for (const t of [m.start, m.end]) if (t > start && t < end) cuts.add(t)
+  const holds = freezes.filter((f) => f.sourceId === sourceId && f.time >= start && f.time < end && f.seconds > 0)
+  for (const f of holds) cuts.add(f.time)
+  const times = [...cuts].sort((a, b) => a - b)
+  const out: Piece[] = []
+  for (let i = 0; i < times.length; i++) {
+    const t = times[i]
+    for (const f of holds.filter((h) => Math.abs(h.time - t) < 1e-6)) out.push({ kind: "hold", at: t, seconds: f.seconds })
+    const next = times[i + 1]
+    if (next != null && next - t > 1e-6) out.push({ kind: "play", from: t, to: next, rate: rateAt(slowMos, sourceId, (t + next) / 2) })
+  }
+  return out
+}
+
+/** Length of the pieces in the finished video (seconds). */
+export const piecesSeconds = (pieces: Piece[]) => pieces.reduce((s, p) => s + (p.kind === "hold" ? p.seconds : (p.to - p.from) / p.rate), 0)
+
+/** Source-video time shown `t` seconds into the pieces (for drawing visibility). */
+export function sourceTimeAt(pieces: Piece[], t: number): number {
+  let left = Math.max(0, t)
+  for (const p of pieces) {
+    const len = p.kind === "hold" ? p.seconds : (p.to - p.from) / p.rate
+    if (left < len) return p.kind === "hold" ? p.at : p.from + left * p.rate
+    left -= len
+  }
+  const last = pieces.at(-1)
+  return last ? (last.kind === "hold" ? last.at : last.to) : 0
+}
+
+export function newPlaylist(name: string, tagIds: string[] = [], titleFor: (id: string) => string = () => ""): Playlist {
+  return { id: uid(), name, transition: "fade", titles: true, items: tagIds.map((tagId) => ({ id: uid(), tagId, title: titleFor(tagId), note: "" })) }
 }

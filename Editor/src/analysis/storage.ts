@@ -6,6 +6,7 @@ import { parseAnalysisProject, type AnalysisProject } from "./model"
 
 export const ANALYSIS_KEY = "quickcut-analysis-project"
 export const sourceKey = (sourceId: string) => `analysis:${sourceId}`
+export const audioKey = (id: string) => `analysis:audio:${id}`
 
 export function loadAnalysis(): AnalysisProject | null {
   try { return parseAnalysisProject(localStorage.getItem(ANALYSIS_KEY)) } catch { return null }
@@ -20,5 +21,6 @@ export const loadSourceFile = (sourceId: string) => idbGet(sourceKey(sourceId)).
 
 /** Storage keys the saved analysis project still needs (protected from "Free up space"). */
 export function protectedAnalysisKeys(): string[] {
-  return (loadAnalysis()?.sources ?? []).map((s) => sourceKey(s.id))
+  const p = loadAnalysis()
+  return [...(p?.sources ?? []).map((s) => sourceKey(s.id)), ...(p?.tags ?? []).flatMap((t) => (t.commentary ? [audioKey(t.commentary.id)] : []))]
 }
