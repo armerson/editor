@@ -35,6 +35,9 @@ import {
 import { formatTime } from "./lib/format"
 import { StepNav, type Step } from "./components/StepNav"
 import { StorageTidy } from "./components/StorageTidy"
+import { ExploreTools } from "./components/ExploreTools"
+import { PromoCard } from "./components/PromoCard"
+import { promotionFor } from "./lib/promotions"
 import { imageFileToDataUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 
@@ -917,6 +920,7 @@ export default function App() {
                   defaultCaption={[shareCaption(editorState), intro.matchDate ? `📅 ${intro.matchDate}` : "", intro.ageGroup ? `⚽ ${intro.ageGroup}` : ""].filter(Boolean).join(" · ") + "\n#MatchHighlights #Football"}
                   onReset={() => setRenderState(IDLE_RENDER)} />
               )}
+              {renderState.status === "done" && <PromoCard promo={promotionFor("done")} label="Also from us" />}
               <MoreOptions label="Other options">
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={handleSaveProject} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs hover:bg-neutral-800">Save a copy</button>
@@ -938,6 +942,7 @@ export default function App() {
                   </div>
                 )}
               </MoreOptions>
+              <ExploreTools />
             </div>
           )}
         </div>

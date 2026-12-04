@@ -2,6 +2,8 @@
 // render server, no render quota) with the same composition as the server.
 // The server render stays available as a fallback.
 import { useEffect, useRef, useState } from "react"
+import { promotionFor } from "../lib/promotions"
+import { PromoCard } from "./PromoCard"
 import type { ProjectJson } from "../../../Renderer/src/data/projectAdapter"
 import type { LocalQuality, LocalRenderProgress, LocalSupport } from "../localRender/renderLocal"
 
@@ -135,6 +137,7 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
             <span>{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")} elapsed{state.progress.totalFrames ? ` · frame ${state.progress.framesDone} of ${state.progress.totalFrames}` : ""}</span>
             <button type="button" onClick={() => abort.current?.abort()} className="rounded-lg border border-neutral-600 px-3 py-1 hover:bg-neutral-800">Cancel</button>
           </div>
+          <PromoCard promo={promotionFor("rendering")} label="While you wait" />
         </div>
       ) : (
         <button type="button" disabled={blocked} onClick={() => void start()}
@@ -158,6 +161,7 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
             <button type="button" onClick={() => void share()} className="flex-1 rounded-lg bg-[#25D366] px-3 py-2 text-sm font-semibold text-black">Share (WhatsApp…)</button>
             <button type="button" onClick={download} className="flex-1 rounded-lg border border-neutral-600 px-3 py-2 text-sm font-semibold text-neutral-200 hover:bg-neutral-800">Download MP4</button>
           </div>
+          <PromoCard promo={promotionFor("done")} label="Also from us" />
         </div>
       )}
     </div>
