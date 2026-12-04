@@ -45,3 +45,15 @@ export function NumberInput({ value, min, max, step = 0.5, onChange, className =
       }} />
   )
 }
+
+/** Rarely needed settings, folded away. */
+export function MoreOptions({ children, label = "More options" }: { children: ReactNode; label?: string }) {
+  return (
+    <details className="group mt-3 rounded-lg border border-neutral-800 bg-neutral-950/40">
+      <summary className="cursor-pointer select-none list-none px-3 py-2 text-xs text-neutral-400 hover:text-neutral-200">
+        <span className="inline-block transition-transform group-open:rotate-90">▸</span> {label}
+      </summary>
+      <div className="space-y-2.5 border-t border-neutral-800 p-3">{children}</div>
+    </details>
+  )
+}

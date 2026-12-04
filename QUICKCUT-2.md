@@ -130,9 +130,12 @@ renderer is not removed until local rendering has been proven.
 - Not done in this phase: scoreboard styles (one style for now) and a
   measured five-minute run-through by a coach.
 
-## 2c. Next: simpler UI (agreed December 2026, not started)
+## 2c. Simpler UI (agreed December 2026, done)
 
-Do these before phase 4, in this order:
+Done: four steps (bottom tabs on phones, a column beside the preview on
+computers), "More options" folds, no clip list, last club branding applied
+to new reels, one "Make video" with other options folded, timeline that
+fits itself with a "Zoom in to trim" toggle. The original list:
 
 1. Four steps (Clips → Match → Goals → Make video), as bottom tabs on
    phones; each shows only what it needs. Drop the phone side panel.

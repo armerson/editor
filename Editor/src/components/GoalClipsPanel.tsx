@@ -2,7 +2,7 @@
 // plus the goal-clip settings (trim window, replays).
 import type { Clip, GoalEvent, ScoreboardData } from "../types"
 import type { EditorSettings } from "../lib/settings"
-import { NumberInput } from "./ui"
+import { MoreOptions, NumberInput } from "./ui"
 
 type Props = {
   settings: EditorSettings
@@ -33,7 +33,7 @@ export function GoalClipsPanel({ settings, setSettings, goals, clips, scoreboard
   const final = running[running.length - 1] ?? { h: scoreboard.homeScore, a: scoreboard.awayScore }
 
   return (
-    <div className="mx-auto mt-4 w-full max-w-2xl rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+    <div className="rounded-xl border border-neutral-800 bg-neutral-900 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-neutral-200">
           Goals <span className="ml-1 tabular-nums text-neutral-400">{home} {final.h} – {final.a} {away}</span>
@@ -70,7 +70,8 @@ export function GoalClipsPanel({ settings, setSettings, goals, clips, scoreboard
         </ol>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-neutral-800 pt-3 text-xs text-neutral-400">
+      <MoreOptions label="Goal clip settings">
+      <div className="flex flex-col gap-2 text-xs text-neutral-400">
         <span className="flex items-center gap-1.5">
           Keep <NumberInput value={settings.goalBefore} min={1} max={30} step={1} className={small} onChange={(goalBefore) => setSettings({ goalBefore })} />s before
           and <NumberInput value={settings.goalAfter} min={0} max={30} step={1} className={small} onChange={(goalAfter) => setSettings({ goalAfter })} />s after each goal
@@ -82,6 +83,7 @@ export function GoalClipsPanel({ settings, setSettings, goals, clips, scoreboard
           <input type="checkbox" checked={settings.replaySlowMotion} onChange={(e) => setSettings({ replaySlowMotion: e.target.checked })} className="h-3.5 w-3.5 accent-yellow-500" /> Slow-motion replays
         </label>
       </div>
+      </MoreOptions>
     </div>
   )
 }

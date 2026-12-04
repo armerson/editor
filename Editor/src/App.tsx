@@ -19,11 +19,11 @@ import { RenderPanel } from "./components/RenderPanel"
 import { DeviceRenderPanel } from "./components/DeviceRenderPanel"
 import { TimelineTrack } from "./components/TimelineTrack"
 import { GoalDialog } from "./components/GoalDialog"
-import { ClipList } from "./components/ClipList"
 import { MatchPanel } from "./components/MatchPanel"
 import { OutroPanel } from "./components/OutroPanel"
 import { ClipSettingsPanel } from "./components/ClipSettingsPanel"
 import { MusicPanel } from "./components/MusicPanel"
+import { MoreOptions } from "./components/ui"
 import { GoalClipsPanel } from "./components/GoalClipsPanel"
 import { arrayMove } from "@dnd-kit/sortable"
 import { withReplays } from "../../Renderer/src/lib/replays"
@@ -33,6 +33,7 @@ import {
   remoteOf, safeFileName, shareCaption, type EditorState, type MusicState,
 } from "./lib/projectFile"
 import { formatTime } from "./lib/format"
+import { StepNav, type Step } from "./components/StepNav"
 import { imageFileToDataUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 
@@ -40,6 +41,7 @@ import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 const PROJECT_STORAGE_KEY = "ambassadors-fc-highlight-editor-project"
 const DRAFT_STORAGE_KEY = "ambassadors-fc-highlight-editor-draft"
 const MUSIC_IDB_KEY = "__music__"
+const LAST_BRANDING_KEY = "quickcut-last-branding"
 const TOAST_MS = 3000
 
 const ASPECT_RATIO_CLASS: Record<AspectRatioPreset, string> = {
@@ -77,10 +79,9 @@ export default function App() {
   const [videoCurrentTime, setVideoCurrentTime] = useState(0)
   const [currentReelTime, setCurrentReelTime] = useState(0)
   const [toastText, setToastText] = useState<string | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768)
+  const [step, setStep] = useState<Step>("clips")
   const [autoSaveStatus, setAutoSaveStatus] = useState<"saved" | "pending" | null>(null)
   const [draftBanner, setDraftBanner] = useState<"visible" | "dismissed" | null>(null)
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768)
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
@@ -93,7 +94,6 @@ export default function App() {
   const imageInputRef = useRef<HTMLInputElement | null>(null)
   const imageTargetRef = useRef<{ kind: "badge"; side: "home" | "away" } | { kind: "sponsor"; index: number } | null>(null)
   const musicInputRef = useRef<HTMLInputElement | null>(null)
-  const devicePanelRef = useRef<HTMLDivElement | null>(null)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
   const [playError, setPlayError] = useState<string | null>(null)
 
@@ -235,6 +235,8 @@ export default function App() {
   useEffect(() => {
     const project = parseProject(localStorage.getItem(DRAFT_STORAGE_KEY))
     if (project && project.clips.length > 0) setDraftBanner("visible")
+    else applyLastBranding() // new reel: start with the club's usual badge, name and sponsors
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Autosave the draft 2 s after the last change, and when the page is hidden.
@@ -267,17 +269,12 @@ export default function App() {
     return () => window.removeEventListener("keydown", handler)
   }, [])
 
-  useEffect(() => {
-    const update = () => setIsMobile(window.innerWidth < 768)
-    window.addEventListener("resize", update)
-    return () => window.removeEventListener("resize", update)
-  }, [])
 
   // ── Club branding ───────────────────────────────────────────────────────────
   const handleSaveClubProfile = (name: string) => {
     // Session-only (blob:) images can't be kept; badges added now are stored in the profile.
     const keep = (u: string) => !!u && !u.startsWith("blob:")
-    addClubProfile({
+    const saved = addClubProfile({
       name,
       teamName: intro.teamName,
       homeBadgeUrl: keep(intro.homeBadgeUrl) ? intro.homeBadgeUrl : "",
@@ -288,10 +285,20 @@ export default function App() {
       sponsorLogoUrls: outro.sponsorLogoUrls.filter(keep),
       outroDurationSeconds: outro.durationSeconds,
     })
+    rememberBranding(saved.id)
     toast(`Branding "${name}" saved`)
   }
 
+  const rememberBranding = (id: string) => { try { localStorage.setItem(LAST_BRANDING_KEY, id) } catch { /* private mode */ } }
+  const applyLastBranding = () => {
+    let id: string | null = null
+    try { id = localStorage.getItem(LAST_BRANDING_KEY) } catch { /* private mode */ }
+    const profile = clubProfiles.find((p) => p.id === id)
+    if (profile) handleApplyClubProfile(profile)
+  }
+
   const handleApplyClubProfile = (profile: ClubProfile) => {
+    rememberBranding(profile.id)
     setIntro((prev) => ({ ...prev, teamName: profile.teamName, homeBadgeUrl: profile.homeBadgeUrl, ageGroup: profile.ageGroup, durationSeconds: profile.introDurationSeconds }))
     setScoreboard((prev) => ({ ...prev, homeTeamName: profile.scoreboardHomeTeamName || profile.teamName }))
     setOutro((prev) => ({ ...prev, enabled: profile.outroEnabled, sponsorLogoUrls: profile.sponsorLogoUrls, durationSeconds: profile.outroDurationSeconds }))
@@ -392,7 +399,6 @@ export default function App() {
     setClips((prev) => [...prev, ...newClips])
     setSelectedClipId((id) => id ?? newClips[0]?.id ?? null)
     setImporting(null)
-    if (window.innerWidth < 768) setSidebarOpen(false) // show the preview and timeline on phones
     toast(newClips.length === 1 ? "Clip added" : `${newClips.length} clips added in name order`)
   }
 
@@ -705,13 +711,20 @@ export default function App() {
   // ── Layout ──────────────────────────────────────────────────────────────────
   const overlayHidden = isPlayingReel && (showIntroCard || showOutroCard)
   const videoVisible = !!selectedClip?.url && !overlayHidden
+  const nextStep = (to: Step, label: string) => (
+    <button type="button" onClick={() => { setStep(to); window.scrollTo({ top: 0, behavior: "smooth" }) }}
+      className="mt-4 w-full rounded-lg border border-neutral-700 py-2.5 text-sm font-semibold text-neutral-200 hover:bg-neutral-800">{label} →</button>
+  )
 
   return (
-    <div className="flex min-h-screen flex-col bg-neutral-950 text-white"
+    <div className="flex min-h-screen flex-col bg-neutral-950 pb-20 text-white md:pb-0"
       onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); setDragActive(true) } }}
       onDragLeave={(e) => { if (e.relatedTarget === null) setDragActive(false) }}
       onDrop={handleDrop}>
       {music.track && <audio ref={audioRef} key={music.track.url} src={music.track.url} loop className="hidden" />}
+      <input ref={fileInputRef} type="file" accept="video/*" multiple className="hidden" onChange={handleFilesSelected} />
+      <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => void handleImageSelected(e)} />
+      <input ref={musicInputRef} type="file" accept="audio/*" className="hidden" onChange={handleMusicUpload} />
 
       {dragActive && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center border-4 border-dashed border-yellow-500 bg-black/70">
@@ -728,217 +741,166 @@ export default function App() {
           onSubmit={handleGoalSubmit} onCancel={() => setPendingGoal(null)} />
       )}
 
-      {/* Header */}
-      <header className="relative z-20 shrink-0 border-b border-neutral-800 px-6 py-3">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <div className="shrink-0 rounded-lg bg-black p-1">
-              <img src="/logo.png" alt="QuickCut Match" className="h-10 w-auto md:h-16" />
-            </div>
-            <input type="text" value={projectTitle} onChange={(e) => setProjectTitle(e.target.value)} aria-label="Project title"
-              className="hidden min-w-0 max-w-[240px] border-0 border-b border-transparent bg-transparent px-0 text-sm text-neutral-400 focus:border-neutral-600 focus:outline-none md:block"
-              placeholder="Project title" />
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-            {toastText ? <span className="text-xs text-neutral-300" role="status">{toastText}</span>
-              : !isMobile && autoSaveStatus === "saved" ? <span className="text-xs text-neutral-600">● saved on this device</span>
-              : !isMobile && autoSaveStatus === "pending" ? <span className="text-xs text-neutral-700">saving…</span> : null}
-            <button type="button" onClick={() => setSidebarOpen(true)} className="rounded-lg border border-neutral-700 bg-neutral-900 p-2 hover:bg-neutral-800 md:hidden" title="Open settings" aria-label="Open settings">
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
-            </button>
-            {!isMobile && <button type="button" onClick={handleSaveProject} className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm hover:bg-neutral-800">Save</button>}
-            {!isMobile && <button type="button" onClick={handleLoadProject} className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm hover:bg-neutral-800">Load</button>}
-            {!isMobile && (
-              <button type="button" onClick={handleExportProject}
-                className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-300 hover:bg-neutral-800">Export JSON</button>
-            )}
-            <AccountMenu onUpgrade={() => setShowUpgradeModal(true)} />
-            <button type="button" onClick={() => devicePanelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
-              className="rounded-lg bg-emerald-500 px-4 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400">Make video</button>
-          </div>
-        </div>
+      <header className="flex shrink-0 items-center gap-3 border-b border-neutral-800 px-4 py-2">
+        <img src="/logo.png" alt="QuickCut Match" className="h-9 w-auto shrink-0 rounded bg-black p-0.5" />
+        <input type="text" value={projectTitle} onChange={(e) => setProjectTitle(e.target.value)} aria-label="Reel name"
+          className="min-w-0 flex-1 border-0 border-b border-transparent bg-transparent px-0 text-sm text-neutral-300 focus:border-neutral-600 focus:outline-none"
+          placeholder="Reel name" />
+        <span className="hidden shrink-0 text-xs text-neutral-500 sm:inline" role="status">
+          {toastText ?? (autoSaveStatus === "saved" ? "● Saved on this device" : autoSaveStatus === "pending" ? "Saving…" : "")}
+        </span>
+        <AccountMenu onUpgrade={() => setShowUpgradeModal(true)} />
       </header>
+      {toastText && <p className="px-4 pt-1 text-xs text-neutral-300 sm:hidden" role="status">{toastText}</p>}
 
       {draftBanner === "visible" && (
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-yellow-600/30 bg-yellow-500/10 px-6 py-2.5">
-          <span className="text-sm text-yellow-300">Carry on where you left off? Your last reel is saved on this device.</span>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-yellow-600/30 bg-yellow-500/10 px-4 py-2.5">
+          <span className="text-sm text-yellow-300">Carry on with your last reel?</span>
           <div className="flex gap-2">
-            <button type="button" onClick={() => void handleRestoreDraft()} className="rounded-lg bg-yellow-500 px-3 py-1 text-xs font-semibold text-black hover:bg-yellow-400">Restore</button>
-            <button type="button" onClick={() => setDraftBanner("dismissed")} className="rounded-lg border border-neutral-700 px-3 py-1 text-xs text-neutral-400 hover:bg-neutral-800">Start fresh</button>
+            <button type="button" onClick={() => void handleRestoreDraft()} className="rounded-lg bg-yellow-500 px-3 py-1 text-xs font-semibold text-black hover:bg-yellow-400">Carry on</button>
+            <button type="button" onClick={() => { setDraftBanner("dismissed"); applyLastBranding() }} className="rounded-lg border border-neutral-700 px-3 py-1 text-xs text-neutral-400 hover:bg-neutral-800">Start a new reel</button>
           </div>
         </div>
       )}
 
-      {isMobile && sidebarOpen && <div className="fixed inset-0 z-30 bg-black/60" onClick={() => setSidebarOpen(false)} />}
-
-      <main className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Sidebar */}
-        <aside
-          className={["z-40 border-r border-neutral-800 bg-neutral-950",
-            isMobile ? `fixed inset-y-0 left-0 w-72 transition-transform duration-200 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}` : "relative shrink-0 transition-[width] duration-200"].join(" ")}
-          style={isMobile ? undefined : { width: sidebarOpen ? 288 : 40 }}>
-          <button type="button" onClick={() => setSidebarOpen((v) => !v)} title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"} aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-            className="absolute -right-3 top-4 z-20 hidden h-6 w-6 items-center justify-center rounded-full border border-neutral-700 bg-neutral-900 text-neutral-400 shadow hover:text-white md:flex">
-            <svg className="h-3 w-3" viewBox="0 0 16 16" aria-hidden><path d={sidebarOpen ? "M10.5 3.5 5.5 8l5 4.5" : "M5.5 3.5 10.5 8l-5 4.5"} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>
-          </button>
-
-          {!sidebarOpen && (
-            <div className="flex h-full flex-col items-center gap-3 pb-4 pt-12">
-              <button type="button" onClick={() => { setSidebarOpen(true); fileInputRef.current?.click() }} title="Add clips" aria-label="Add clips"
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-yellow-500 text-black hover:bg-yellow-400">+</button>
+      <main className="mx-auto w-full max-w-6xl flex-1 p-3 md:grid md:grid-cols-[minmax(0,1fr)_380px] md:items-start md:gap-6 md:p-5">
+        {/* Preview and timeline */}
+        <div className="md:sticky md:top-4">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <AspectRatioPicker value={aspectRatio} onChange={setAspectRatio} />
+            <div className="flex items-center gap-2">
+              <span className="text-xs tabular-nums text-neutral-500">{formatTime(currentReelTime)} / {formatTime(totalReelDuration)}</span>
+              <button type="button" disabled={clips.length === 0}
+                onClick={() => (isPlayingReel ? stopAndSelect({ clipId: settingsClip?.id ?? null }) : handlePlayReel())}
+                className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400 disabled:cursor-not-allowed disabled:opacity-40">
+                {isPlayingReel ? "■ Stop" : "▶ Play reel"}
+              </button>
             </div>
-          )}
+          </div>
 
-          <div className={`h-full overflow-y-auto p-4 ${sidebarOpen ? "" : "hidden"}`}>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-neutral-400">Clips</h2>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setSidebarOpen(false)} className="rounded-lg border border-neutral-700 bg-neutral-800 p-1.5 text-neutral-400 hover:text-white md:hidden" title="Close" aria-label="Close">×</button>
-                <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!!importing}
-                  className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400 disabled:opacity-60">
-                  {importing ? `Adding ${importing.done}/${importing.total}…` : "+ Add clips"}
-                </button>
-              </div>
-            </div>
-            <input ref={fileInputRef} type="file" accept="video/*" multiple className="hidden" onChange={handleFilesSelected} />
-            <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => void handleImageSelected(e)} />
-            <input ref={musicInputRef} type="file" accept="audio/*" className="hidden" onChange={handleMusicUpload} />
+          <div className={`relative mx-auto w-full overflow-hidden rounded-xl border border-neutral-700 bg-black ${ASPECT_RATIO_CLASS[aspectRatio]} ${aspectRatio === "vertical" ? "max-w-[16rem]" : aspectRatio === "square" ? "max-w-md" : ""}`}>
+            {([["primary", primaryRef, true], ["buffer", bufferRef, false]] as const).map(([key, ref, isPrimary]) => {
+              const active = activePrimary === isPrimary
+              return (
+                <video key={key}
+                  ref={(el) => { ref.current = el; if (activePrimaryRef.current === isPrimary) videoRef.current = el }}
+                  preload="auto" playsInline
+                  controls={active && !!selectedClip?.url && !isPlayingReel}
+                  muted={!active || !selectedClip || clipMuted(selectedClip)}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear" }}
+                  onTimeUpdate={() => { if (activePrimaryRef.current === isPrimary) handleVideoTimeUpdate() }}
+                  onError={(e) => {
+                    if (activePrimaryRef.current !== isPrimary || !e.currentTarget.getAttribute("src")) return
+                    const code = e.currentTarget.error?.code
+                    setPlayError(code === 4 ? "This browser can't play this clip's video format." : code === 3 ? "This clip couldn't be decoded. The phone may be out of video memory: close other tabs and try again." : "This clip couldn't be loaded. Try adding the file again.")
+                  }}
+                  onEnded={() => { if (activePrimaryRef.current === isPrimary) handleVideoEnded() }} />
+              )
+            })}
 
-            <div className="mb-6"><ClipList clips={clips} selectedId={settingsClip?.id ?? null} onSelect={(id) => stopAndSelect({ clipId: id })} /></div>
+            {isPlayingReel && showIntroCard && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} />}
+            {isPlayingReel && showOutroCard && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} />}
+            {!isPlayingReel && introSelected && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} playing={false} frame={reelData.intro.durationSeconds * 30 - 20} />}
+            {!isPlayingReel && outroSelected && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} playing={false} />}
 
-            <ClubProfilePanel profiles={clubProfiles} currentTeamName={intro.teamName} onSave={handleSaveClubProfile} onApply={handleApplyClubProfile} onDelete={deleteClubProfile} />
-            <MatchPanel intro={intro} setIntro={setIntro} introEnabled={introEnabled} setIntroEnabled={setIntroEnabled}
-              scoreboard={scoreboard} setScoreboard={setScoreboard} onPickBadge={(side) => pickImage({ kind: "badge", side })} />
-            <OutroPanel outro={outro} setOutro={setOutro} computedScore={computedScore}
-              preview={reelData.outro ? <CardPreview kind="outro" data={reelData} presetId="landscape" playing={false} /> : null}
-              onPickSponsor={(index) => pickImage({ kind: "sponsor", index })} onRemoveSponsor={handleRemoveSponsorLogo} />
+            {!selectedClip?.url && !isPlayingReel && !introSelected && !outroSelected && (
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-neutral-400">
+                {selectedClip ? (
+                  <><span className="text-sm">This clip's video isn't on this device.</span><span className="text-xs text-neutral-600">Add the file again to play it.</span></>
+                ) : (
+                  <><span className="rounded-lg bg-yellow-500 px-4 py-2 text-sm font-bold text-black">+ Add clips</span><span className="text-xs text-neutral-500">Pick several at once. They stay on this device.</span></>
+                )}
+              </button>
+            )}
 
-            {isMobile && (
-              <div className="flex gap-2 border-t border-neutral-800 px-4 py-3">
-                <button type="button" onClick={handleSaveProject} className="flex-1 rounded-lg border border-neutral-700 bg-neutral-900 py-2 text-sm hover:bg-neutral-800">Save</button>
-                <button type="button" onClick={handleLoadProject} className="flex-1 rounded-lg border border-neutral-700 bg-neutral-900 py-2 text-sm hover:bg-neutral-800">Load</button>
-                <button type="button" onClick={() => { setSidebarOpen(false); handlePlayReel() }} disabled={clips.length === 0} className="flex-1 rounded-lg border border-neutral-700 bg-neutral-900 py-2 text-sm hover:bg-neutral-800 disabled:opacity-40">▶ Play</button>
+            {playError && !isPlayingReel && (
+              <div className="absolute inset-x-3 bottom-3 z-20 rounded-lg bg-red-950/90 px-3 py-2 text-xs text-red-100" role="alert">{playError}</div>
+            )}
+            {selectedClip?.replayOf && videoVisible && (
+              <div className="pointer-events-none absolute right-3 top-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black">REPLAY</div>
+            )}
+            {selectedClip?.url && isNormalClip && !selectedClip.replayOf && !overlayHidden && !introSelected && !outroSelected && (
+              <button type="button" onClick={handleGoalClick} title="Mark a goal here (G)"
+                className="absolute right-3 top-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400">⚽ GOAL</button>
+            )}
+            {selectedClip?.url && isNormalClip && selectedClip.showScoreboard && !overlayHidden && reelData.scoreboard && !introSelected && !outroSelected && (() => {
+              const now = scoreAt({ scoreboard, goals, order: reelPlaybackOrder.map((c) => c.id), clipId: selectedClip.id, timeInClip: videoCurrentTime })
+              const scorer = selectedClip.showScorerAfterGoal ? now.scorer : null
+              return <ScoreboardPreview presetId={aspectRatio} {...reelData.scoreboard} visible homeScore={now.home} awayScore={now.away}
+                clockOrPeriod={selectedClip.minuteMarker || undefined} scorerName={scorer?.scorerName} scorerSide={scorer?.side} />
+            })()}
+            {outro.sponsorLogoUrls[0] && selectedClip?.url && isNormalClip && !overlayHidden && !introSelected && !outroSelected && (
+              <div className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center justify-center rounded-md bg-black/45 px-1.5 py-1">
+                <img src={outro.sponsorLogoUrls[0]} alt="Sponsor" className="h-10 max-w-[110px] object-contain" />
               </div>
             )}
           </div>
-        </aside>
 
-        {/* Main */}
-        <section className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-          <div className="p-5">
-            <div className="mb-3 flex items-center justify-between gap-4">
-              <AspectRatioPicker value={aspectRatio} onChange={setAspectRatio} />
-              <div className="flex items-center gap-2">
-                <span className="text-xs tabular-nums text-neutral-500">{formatTime(currentReelTime)} / {formatTime(totalReelDuration)}</span>
-                <button type="button" disabled={clips.length === 0}
-                  onClick={() => (isPlayingReel ? stopAndSelect({ clipId: settingsClip?.id ?? null }) : handlePlayReel())}
-                  className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400 disabled:cursor-not-allowed disabled:opacity-40">
-                  {isPlayingReel ? "■ Stop" : "▶ Play reel"}
-                </button>
-              </div>
+          <div className="mt-3">
+            <TimelineTrack clips={clips} goals={goals} selectedClipId={settingsClip?.id ?? null}
+              introSelected={introSelected} outroSelected={outroSelected}
+              currentReelTime={currentReelTime}
+              introDurationSeconds={effectiveIntroDuration} outroDurationSeconds={effectiveOutroDuration}
+              clipStarts={clipStarts} replaySecondsByClip={replaySecondsByClip} totalDuration={totalReelDuration}
+              onSelectClip={(id) => { stopAndSelect({ clipId: id }); setStep("clips") }}
+              onSelectIntro={() => { stopAndSelect({ intro: true }); setStep("match") }}
+              onSelectOutro={() => { stopAndSelect({ outro: true }); setStep("match") }}
+              onTrimIntro={(d) => setIntro((p) => ({ ...p, durationSeconds: Math.max(1, Math.min(10, d)) }))}
+              onTrimOutro={(d) => setOutro((p) => ({ ...p, durationSeconds: Math.max(2, Math.min(20, d)) }))}
+              onReorder={(from, to) => setClips((prev) => arrayMove(prev, from, to))}
+              onTrimClip={updateClipTrim} onAddGoalAtReelTime={handleAddGoalAtReelTime} />
+            {clips.length > 0 && <p className="mt-1 text-[11px] text-neutral-500">Tap a clip to play it · drag its yellow edges to trim · press and hold to move it</p>}
+          </div>
+        </div>
+
+        {/* Steps */}
+        <div className="mt-4 md:mt-0">
+          <StepNav step={step} onChange={setStep} badges={{ clips: clips.length || "", goals: goals.length || "" }} />
+
+          {step === "clips" && (
+            <div className="space-y-4">
+              <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!!importing}
+                className="w-full rounded-xl bg-yellow-500 py-3 text-sm font-bold text-black hover:bg-yellow-400 disabled:opacity-60">
+                {importing ? `Adding ${importing.done} of ${importing.total}…` : clips.length ? "+ Add more clips" : "+ Add clips"}
+              </button>
+              {settingsClip ? (
+                <ClipSettingsPanel clip={settingsClip} goalCount={goals.filter((g) => g.clipId === settingsClip.id).length}
+                  onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)} />
+              ) : clips.length === 0 ? (
+                <p className="text-xs text-neutral-500">Tip: download short highlight clips from Veo rather than long sections. They're quicker to add and to make into a video.</p>
+              ) : null}
+              <MusicPanel music={music} setMusic={setMusic} onPickFile={() => musicInputRef.current?.click()} onRemove={handleRemoveMusic}
+                onLibraryTrack={(track) => { revokeIfBlobUrl(music.track?.url); setMusic({ track }) }} />
+              {nextStep("match", "Next: match details")}
             </div>
+          )}
 
-            {/* Preview: fills the frame like the final video */}
-            <div className="mx-auto w-full max-w-2xl">
-              <div className={`relative mx-auto w-full overflow-hidden rounded-xl border border-neutral-700 bg-black ${ASPECT_RATIO_CLASS[aspectRatio]} ${aspectRatio === "vertical" ? "max-w-xs" : aspectRatio === "square" ? "max-w-md" : ""}`}>
-                {([["primary", primaryRef, true], ["buffer", bufferRef, false]] as const).map(([key, ref, isPrimary]) => {
-                  const active = activePrimary === isPrimary
-                  return (
-                    <video key={key}
-                      ref={(el) => { ref.current = el; if (activePrimaryRef.current === isPrimary) videoRef.current = el }}
-                      preload="auto" playsInline
-                      controls={active && !!selectedClip?.url && !isPlayingReel}
-                      muted={!active || !selectedClip || clipMuted(selectedClip)}
-                      className="absolute inset-0 h-full w-full object-cover"
-                      style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear" }}
-                      onTimeUpdate={() => { if (activePrimaryRef.current === isPrimary) handleVideoTimeUpdate() }}
-                      onError={(e) => {
-                        if (activePrimaryRef.current !== isPrimary || !e.currentTarget.getAttribute("src")) return
-                        const code = e.currentTarget.error?.code
-                        setPlayError(code === 4 ? "This browser can't play this clip's video format." : code === 3 ? "This clip couldn't be decoded. The phone may be out of video memory: close other tabs and try again." : "This clip couldn't be loaded. Try adding the file again.")
-                      }}
-                      onEnded={() => { if (activePrimaryRef.current === isPrimary) handleVideoEnded() }} />
-                  )
-                })}
-
-                {isPlayingReel && showIntroCard && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} />}
-                {isPlayingReel && showOutroCard && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} />}
-                {!isPlayingReel && introSelected && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} playing={false} frame={reelData.intro.durationSeconds * 30 - 20} />}
-                {!isPlayingReel && outroSelected && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} playing={false} />}
-
-                {!selectedClip?.url && !isPlayingReel && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-neutral-500">
-                    {selectedClip ? (
-                      <><p className="text-sm">This clip's video isn't on this device.</p><p className="text-xs text-neutral-600">Add the file again to play it.</p></>
-                    ) : (
-                      <><p className="text-sm">Add clips to get started</p><p className="text-xs text-neutral-600">Pick several at once, or drop them here. They stay on this device.</p></>
-                    )}
-                  </div>
-                )}
-
-                {playError && !isPlayingReel && (
-                  <div className="absolute inset-x-3 bottom-3 z-20 rounded-lg bg-red-950/90 px-3 py-2 text-xs text-red-100" role="alert">{playError}</div>
-                )}
-                {selectedClip?.replayOf && videoVisible && (
-                  <div className="pointer-events-none absolute right-3 top-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black">REPLAY</div>
-                )}
-                {selectedClip?.url && isNormalClip && !selectedClip.replayOf && !overlayHidden && (
-                  <button type="button" onClick={handleGoalClick} title="Mark a goal here (G)"
-                    className="absolute right-3 top-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400">⚽ GOAL</button>
-                )}
-                {selectedClip?.url && isNormalClip && selectedClip.showScoreboard && !overlayHidden && reelData.scoreboard && !introSelected && !outroSelected && (() => {
-                  const now = scoreAt({ scoreboard, goals, order: reelPlaybackOrder.map((c) => c.id), clipId: selectedClip.id, timeInClip: videoCurrentTime })
-                  const scorer = selectedClip.showScorerAfterGoal ? now.scorer : null
-                  return <ScoreboardPreview presetId={aspectRatio} {...reelData.scoreboard} visible homeScore={now.home} awayScore={now.away}
-                    clockOrPeriod={selectedClip.minuteMarker || undefined} scorerName={scorer?.scorerName} scorerSide={scorer?.side} />
-                })()}
-                {outro.sponsorLogoUrls[0] && selectedClip?.url && isNormalClip && !overlayHidden && (
-                  <div className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center justify-center rounded-md bg-black/45 px-1.5 py-1">
-                    <img src={outro.sponsorLogoUrls[0]} alt="Sponsor" className="h-10 max-w-[110px] object-contain" />
-                  </div>
-                )}
-              </div>
+          {step === "match" && (
+            <div>
+              <MatchPanel intro={intro} setIntro={setIntro} introEnabled={introEnabled} setIntroEnabled={setIntroEnabled}
+                scoreboard={scoreboard} setScoreboard={setScoreboard} onPickBadge={(side) => pickImage({ kind: "badge", side })} />
+              <OutroPanel outro={outro} setOutro={setOutro} computedScore={computedScore}
+                preview={reelData.outro ? <CardPreview kind="outro" data={reelData} presetId="landscape" playing={false} /> : null}
+                onPickSponsor={(index) => pickImage({ kind: "sponsor", index })} onRemoveSponsor={handleRemoveSponsorLogo} />
+              <ClubProfilePanel profiles={clubProfiles} currentTeamName={intro.teamName} onSave={handleSaveClubProfile} onApply={handleApplyClubProfile} onDelete={deleteClubProfile} />
+              {nextStep("goals", "Next: goals")}
             </div>
+          )}
 
-            {/* Timeline */}
-            <div className="mx-auto mt-3 w-full max-w-2xl">
-              <div className="mb-1.5 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-neutral-200">Timeline</h2>
-                <p className="text-xs text-neutral-500">{clips.length === 0 ? "Add clips to build your reel" : "Drag to reorder · handles to trim · click to add ⚽ · G key"}</p>
-              </div>
-              <TimelineTrack clips={clips} goals={goals} selectedClipId={settingsClip?.id ?? null}
-                introSelected={introSelected} outroSelected={outroSelected}
-                currentReelTime={currentReelTime}
-                introDurationSeconds={effectiveIntroDuration} outroDurationSeconds={effectiveOutroDuration}
-                clipStarts={clipStarts} replaySecondsByClip={replaySecondsByClip} totalDuration={totalReelDuration}
-                onSelectClip={(id) => stopAndSelect({ clipId: id })} onSelectIntro={() => stopAndSelect({ intro: true })} onSelectOutro={() => stopAndSelect({ outro: true })}
-                onTrimIntro={(d) => setIntro((p) => ({ ...p, durationSeconds: Math.max(1, Math.min(10, d)) }))}
-                onTrimOutro={(d) => setOutro((p) => ({ ...p, durationSeconds: Math.max(2, Math.min(20, d)) }))}
-                onReorder={(from, to) => setClips((prev) => arrayMove(prev, from, to))}
-                onTrimClip={updateClipTrim} onAddGoalAtReelTime={handleAddGoalAtReelTime} />
+          {step === "goals" && (
+            <div>
+              <p className="mb-3 text-xs text-neutral-400">Tap a clip, play it, and press <b className="text-yellow-400">⚽ GOAL</b> as the ball goes in. Every goal and the score are listed here to check.</p>
+              <GoalClipsPanel settings={settings} setSettings={setSettings} goals={goals} clips={clips} scoreboard={scoreboard}
+                onTrimAll={trimAllGoalClips} onUpdateGoal={updateGoal} onDeleteGoal={(id) => setGoals((prev) => prev.filter((g) => g.id !== id))}
+                onSelectClip={(id) => stopAndSelect({ clipId: id })} />
+              {nextStep("video", "Next: make the video")}
             </div>
+          )}
 
-            <GoalClipsPanel settings={settings} setSettings={setSettings} goals={goals} clips={clips} scoreboard={scoreboard}
-              onTrimAll={trimAllGoalClips} onUpdateGoal={updateGoal} onDeleteGoal={(id) => setGoals((prev) => prev.filter((g) => g.id !== id))}
-              onSelectClip={(id) => stopAndSelect({ clipId: id })} />
-
-            {introSelected && introEnabled && (
-              <div className="mx-auto mt-4 w-full max-w-2xl rounded-xl border border-neutral-800 bg-neutral-900 p-4 text-xs text-neutral-400">
-                <span className="font-semibold text-neutral-200">Intro card</span> · {intro.durationSeconds.toFixed(1)}s. Edit the match details in the side panel, or drag the intro's edge on the timeline.
-              </div>
-            )}
-
-            {settingsClip && !introSelected && !outroSelected && (
-              <ClipSettingsPanel clip={settingsClip} goals={goals} scoreboard={scoreboard}
-                onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)}
-                onUpdateGoal={updateGoal} onDeleteGoal={(id) => setGoals((prev) => prev.filter((g) => g.id !== id))} />
-            )}
-
-            <div className="mx-auto mt-4 w-full max-w-2xl">
-              <ValidationPanel errors={deviceValidationErrors} />
-            </div>
-
-            <div ref={devicePanelRef} className="mx-auto mt-4 w-full max-w-2xl">
+          {step === "video" && (
+            <div className="space-y-4">
+              <ValidationPanel errors={clips.length ? deviceValidationErrors : []} />
               <DeviceRenderPanel getProject={() => buildDeviceProject(editorState)} presetId={aspectRatio}
                 disabled={deviceValidationErrors.length > 0} disabledReason={deviceValidationErrors.join(" · ")}
                 fileName={fileName} caption={shareCaption(editorState)}
@@ -948,29 +910,30 @@ export default function App() {
                   for (const v of [primaryRef.current, bufferRef.current]) if (v) { v.pause(); v.removeAttribute("src"); v.load() }
                 }}
                 onAfterRender={() => { if (selectedClip) loadInto(primaryRef.current, selectedClip) }} />
-            </div>
-
-            {/* Server render: fallback for devices that can't make the video */}
-            <div className="mx-auto mt-4 w-full max-w-2xl space-y-2">
-              {renderState.status === "idle" && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-800 px-4 py-3">
-                  <p className="text-xs text-neutral-500">Device too slow or unsupported? The server can make it instead. This uploads your clips and uses a render from your allowance.</p>
-                  <button type="button" onClick={() => void handleRenderOnServer()} disabled={serverBusy || deviceValidationErrors.length > 0}
-                    className="rounded-lg border border-neutral-600 px-3 py-1.5 text-xs font-semibold text-neutral-200 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40">Render on server</button>
-                </div>
-              )}
               {uploadNote && <p className="text-xs text-neutral-400" role="status">{uploadNote}</p>}
               {renderState.status !== "idle" && (
                 <RenderPanel renderState={renderState} fileName={fileName}
                   defaultCaption={[shareCaption(editorState), intro.matchDate ? `📅 ${intro.matchDate}` : "", intro.ageGroup ? `⚽ ${intro.ageGroup}` : ""].filter(Boolean).join(" · ") + "\n#MatchHighlights #Football"}
                   onReset={() => setRenderState(IDLE_RENDER)} />
               )}
+              <MoreOptions label="Other options">
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={handleSaveProject} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs hover:bg-neutral-800">Save a copy</button>
+                  <button type="button" onClick={() => void handleLoadProject()} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs hover:bg-neutral-800">Open saved copy</button>
+                  <button type="button" onClick={handleExportProject} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs hover:bg-neutral-800">Export project file</button>
+                </div>
+                <p className="text-[11px] text-neutral-500">Your reel already saves itself on this device as you work.</p>
+                {renderState.status === "idle" && (
+                  <div className="border-t border-neutral-800 pt-2.5">
+                    <p className="mb-2 text-[11px] text-neutral-500">Device too slow or not supported? The server can make it instead. This uploads your clips and uses a render from your allowance.</p>
+                    <button type="button" onClick={() => void handleRenderOnServer()} disabled={serverBusy || deviceValidationErrors.length > 0}
+                      className="rounded-lg border border-neutral-600 px-3 py-1.5 text-xs font-semibold text-neutral-200 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40">Render on server</button>
+                  </div>
+                )}
+              </MoreOptions>
             </div>
-          </div>
-
-          <MusicPanel music={music} setMusic={setMusic} onPickFile={() => musicInputRef.current?.click()} onRemove={handleRemoveMusic}
-            onLibraryTrack={(track) => { revokeIfBlobUrl(music.track?.url); setMusic({ track }) }} />
-        </section>
+          )}
+        </div>
       </main>
 
       {showUpgradeModal && <UpgradeModal onClose={() => setShowUpgradeModal(false)} />}

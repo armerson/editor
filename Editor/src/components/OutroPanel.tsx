@@ -1,6 +1,6 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react"
 import type { OutroData } from "../types"
-import { Field, NumberInput, Panel, Toggle } from "./ui"
+import { Field, MoreOptions, NumberInput, Panel, Toggle } from "./ui"
 import { inputClass } from "./uiClasses"
 
 type Props = {
@@ -18,7 +18,7 @@ export function OutroPanel({ outro, setOutro, preview, computedScore, onPickSpon
   const norm = (v: string) => v.replace(/\s/g, "").replace(/[–—]/g, "-")
   const scoreDiffers = computedScore !== "" && outro.finalScore.trim() !== "" && norm(outro.finalScore) !== norm(computedScore)
   return (
-    <Panel title="Outro" right={<Toggle on={outro.enabled} onChange={(enabled) => setOutro((v) => ({ ...v, enabled }))} label="Outro card" />}>
+    <Panel title="Final score & sponsors">
       <div className={`space-y-3 ${outro.enabled ? "" : "opacity-60"}`}>
         <Field label="Final score">
           <input type="text" value={outro.finalScore} onChange={(e) => setOutro((p) => ({ ...p, finalScore: e.target.value }))}
@@ -32,9 +32,6 @@ export function OutroPanel({ outro, setOutro, preview, computedScore, onPickSpon
             <button type="button" className="underline" onClick={() => setOutro((p) => ({ ...p, finalScore: "" }))}>Use {computedScore}</button>
           </p>
         ) : null}
-        <Field label="Outro duration (s)">
-          <NumberInput value={outro.durationSeconds} min={2} max={20} onChange={(v) => setOutro((p) => ({ ...p, durationSeconds: v }))} />
-        </Field>
         <div>
           <span className="mb-2 block text-[10px] font-medium text-neutral-400">Sponsors (up to 8)</span>
           <div className="grid grid-cols-2 gap-2">
@@ -60,6 +57,12 @@ export function OutroPanel({ outro, setOutro, preview, computedScore, onPickSpon
           </div>
           <p className="mt-1.5 text-[10px] text-neutral-500">Logo 1 also shows in the corner during the clips.</p>
         </div>
+        <MoreOptions>
+          <div className="flex items-center justify-between"><span className="text-xs text-neutral-300">Outro card</span><Toggle on={outro.enabled} onChange={(enabled) => setOutro((v) => ({ ...v, enabled }))} label="Outro card" /></div>
+          <Field label="Outro length (s)">
+            <NumberInput value={outro.durationSeconds} min={2} max={20} onChange={(v) => setOutro((p) => ({ ...p, durationSeconds: v }))} />
+          </Field>
+        </MoreOptions>
         <div className="overflow-hidden rounded-lg border border-neutral-700">
           <p className="mb-1 px-2 pt-2 text-[9px] text-neutral-500">Outro preview</p>
           <div className="relative aspect-video w-full bg-black">{preview}</div>

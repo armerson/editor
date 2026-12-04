@@ -1,6 +1,6 @@
 import type { MusicState } from "../lib/projectFile"
 import { MusicSearch } from "./MusicSearch"
-import { Field, NumberInput } from "./ui"
+import { Field, MoreOptions, NumberInput } from "./ui"
 import { inputClass } from "./uiClasses"
 
 type Props = {
@@ -13,7 +13,7 @@ type Props = {
 
 export function MusicPanel({ music, setMusic, onPickFile, onRemove, onLibraryTrack }: Props) {
   return (
-    <div className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-5 py-4">
+    <div className="mt-4">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-neutral-200">Music</h2>
         {music.track && <span className="truncate text-xs text-neutral-400">{music.track.name}</span>}
@@ -36,6 +36,13 @@ export function MusicPanel({ music, setMusic, onPickFile, onRemove, onLibraryTra
                   onChange={(e) => setMusic({ volume: parseFloat(e.target.value) })} className="h-2 w-full accent-yellow-500" />
               </Field>
             </div>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={music.clipAudioOn} onChange={(e) => setMusic({ clipAudioOn: e.target.checked })} className="h-3.5 w-3.5 rounded accent-yellow-500" />
+              <span className="text-xs text-neutral-300">Keep the clips' own sound</span>
+            </label>
+            <div className="col-span-2 sm:col-span-3">
+              <MoreOptions label="Music timing">
+                <div className="grid grid-cols-2 gap-3">
             <Field label="Start in reel (s)"><NumberInput value={music.startInReel} min={0} onChange={(v) => setMusic({ startInReel: v })} /></Field>
             <Field label="Start in track (s)"><NumberInput value={music.startInTrack} min={0} onChange={(v) => setMusic({ startInTrack: v })} /></Field>
             <Field label="Fade out (s)"><NumberInput value={music.fadeOutDuration} min={0} onChange={(v) => setMusic({ fadeOutDuration: v })} /></Field>
@@ -47,10 +54,9 @@ export function MusicPanel({ music, setMusic, onPickFile, onRemove, onLibraryTra
                   else { const v = parseFloat(raw); if (Number.isFinite(v) && v >= 0) setMusic({ endInReel: v }) }
                 }} />
             </Field>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input type="checkbox" checked={music.clipAudioOn} onChange={(e) => setMusic({ clipAudioOn: e.target.checked })} className="h-3.5 w-3.5 rounded accent-yellow-500" />
-              <span className="text-xs text-neutral-300">Clip audio on</span>
-            </label>
+                </div>
+              </MoreOptions>
+            </div>
           </div>
         )}
       </div>

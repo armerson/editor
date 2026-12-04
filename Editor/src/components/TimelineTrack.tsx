@@ -13,7 +13,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Fragment, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import type { Clip, ClipRole, GoalEvent } from "../types"
 
 function formatTime(seconds: number): string {
@@ -338,9 +338,6 @@ type Props = {
   totalDuration?: number
 }
 
-const MIN_PX_PER_SEC = 20
-const MAX_PX_PER_SEC = 120
-const DEFAULT_PX_PER_SEC = 36
 const MAX_TIMELINE_PX = 12000
 
 export function TimelineTrack({
@@ -364,7 +361,18 @@ export function TimelineTrack({
   replaySecondsByClip,
   totalDuration,
 }: Props) {
-  const [pxPerSec, setPxPerSec] = useState(DEFAULT_PX_PER_SEC)
+  // Fits the whole reel by default; "Zoom in" shows about 12 s across for fine trimming.
+  const [zoomed, setZoomed] = useState(false)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const [viewWidth, setViewWidth] = useState(640)
+  const hasClips = clips.length > 0
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => setViewWidth(entry.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [hasClips])
 
   const sensors = useSensors(
     // Mouse: drag after 8 px. Touch: a swipe scrolls the timeline; press and
@@ -397,8 +405,17 @@ export function TimelineTrack({
   )
   const totalReelDuration = totalDuration ?? introDuration + clipsTrimmedDuration + outroDuration
   // Keep the strip a size phones can scroll smoothly (long Veo clips get very wide).
-  const maxPxPerSec = Math.max(MIN_PX_PER_SEC, Math.min(MAX_PX_PER_SEC, MAX_TIMELINE_PX / Math.max(1, totalReelDuration)))
-  const effectivePxPerSec = Math.min(pxPerSec, maxPxPerSec)
+  const reelSeconds = Math.max(1, totalReelDuration)
+  const fitPxPerSec = Math.max(1, (viewWidth - 4) / reelSeconds)
+  const effectivePxPerSec = zoomed
+    ? Math.min(Math.max(fitPxPerSec * 2, viewWidth / 12), Math.max(fitPxPerSec, MAX_TIMELINE_PX / reelSeconds))
+    : fitPxPerSec
+  // Zooming in jumps to the selected clip.
+  const selectedStart = selectedClipId ? clipStarts?.get(selectedClipId) : undefined
+  useEffect(() => {
+    if (zoomed && selectedStart != null && scrollRef.current) scrollRef.current.scrollLeft = Math.max(0, selectedStart * effectivePxPerSec - 24)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoomed])
   const timelineWidthPx = Math.max(totalReelDuration * effectivePxPerSec, 320)
 
   const goalMarkers = clipStarts
@@ -437,25 +454,14 @@ export function TimelineTrack({
 
   return (
     <div>
-      {/* Zoom control */}
-      <div className="mb-1.5 flex items-center gap-2">
-        <svg className="h-3 w-3 shrink-0 text-neutral-500" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-          <path d="M6.5 1a5.5 5.5 0 100 11A5.5 5.5 0 006.5 1zM0 6.5a6.5 6.5 0 1111.56 4.06l3.69 3.69a.75.75 0 11-1.06 1.06l-3.69-3.69A6.5 6.5 0 010 6.5zM5 4.75a.75.75 0 011.5 0V6h1.25a.75.75 0 010 1.5H6.5v1.25a.75.75 0 01-1.5 0V7.5H3.75a.75.75 0 010-1.5H5V4.75z" />
-        </svg>
-        <input
-          type="range"
-          min={MIN_PX_PER_SEC}
-          max={Math.round(maxPxPerSec)}
-          step={1}
-          value={Math.round(effectivePxPerSec)}
-          onChange={(e) => setPxPerSec(Number(e.target.value))}
-          className="h-1 w-24 cursor-pointer accent-yellow-500"
-          title={`Timeline zoom: ${Math.round(effectivePxPerSec)}px/s`}
-        />
-        <span className="text-[10px] tabular-nums text-neutral-500">{totalReelDuration > 0 ? `${Math.round(totalReelDuration)}s` : ""}</span>
+      <div className="mb-1.5 flex items-center justify-end">
+        <button type="button" onClick={() => setZoomed((z) => !z)}
+          className="rounded-md border border-neutral-700 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-800">
+          {zoomed ? "Show whole reel" : "Zoom in to trim"}
+        </button>
       </div>
 
-      <div className="overflow-x-auto overscroll-x-contain pb-2" style={{ touchAction: "pan-x pan-y" }}>
+      <div ref={scrollRef} className="overflow-x-auto overscroll-x-contain pb-2" style={{ touchAction: "pan-x pan-y" }}>
       <div
         className={`relative${onAddGoalAtReelTime ? " cursor-crosshair" : ""}`}
         style={{ width: timelineWidthPx, minWidth: "100%" }}
