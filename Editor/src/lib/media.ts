@@ -16,8 +16,10 @@ export function readVideoFile(file: File): Promise<{ thumbnail: string; duration
     const done = (thumbnail: string) => {
       if (settled) return
       settled = true
-      URL.revokeObjectURL(url)
+      // Fully release the decoder: phones only have a few.
       video.removeAttribute("src")
+      video.load()
+      URL.revokeObjectURL(url)
       resolve({ thumbnail, duration })
     }
     video.muted = true
@@ -40,6 +42,8 @@ export function readVideoFile(file: File): Promise<{ thumbnail: string; duration
       done(canvas.toDataURL("image/jpeg", 0.6))
     }
     video.onerror = () => done("")
+    // If seeking never finishes, use the first frame instead.
+    video.onloadeddata = () => window.setTimeout(() => { if (!settled && video.readyState >= 2) video.onseeked?.(new Event("seeked")) }, 3000)
     // Some files never fire seeked; don't hold up the batch.
     setTimeout(() => done(""), 15_000)
     video.src = url
@@ -51,6 +55,9 @@ export function sortVideoFiles(files: File[]): File[] {
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
   return [...files].sort((a, b) => collator.compare(a.name, b.name))
 }
+
+/** Phones decode few videos at once and have little memory: go one at a time there. */
+export const importConcurrency = () => (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 1 : 3)
 
 export const isVideoFile = (f: File) => f.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name)
 

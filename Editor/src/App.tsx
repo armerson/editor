@@ -33,7 +33,7 @@ import {
   remoteOf, safeFileName, shareCaption, type EditorState, type MusicState,
 } from "./lib/projectFile"
 import { formatTime } from "./lib/format"
-import { imageFileToDataUrl, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
+import { imageFileToDataUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 
 // Storage keys are unchanged from QuickCut 1 so saved projects still load.
@@ -94,6 +94,8 @@ export default function App() {
   const imageTargetRef = useRef<{ kind: "badge"; side: "home" | "away" } | { kind: "sponsor"; index: number } | null>(null)
   const musicInputRef = useRef<HTMLInputElement | null>(null)
   const devicePanelRef = useRef<HTMLDivElement | null>(null)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const [playError, setPlayError] = useState<string | null>(null)
 
   // ── Preview player refs (two video elements: one plays, one preloads) ───────
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -374,11 +376,12 @@ export default function App() {
     if (files.length === 0) { toast("Those aren't video files"); return }
     setImporting({ done: 0, total: files.length })
     let done = 0
-    const newClips = await mapLimit(files, 3, async (file): Promise<Clip> => {
+    const newClips = await mapLimit(files, importConcurrency(), async (file): Promise<Clip> => {
       const { thumbnail, duration } = await readVideoFile(file)
       const id = crypto.randomUUID()
-      // Keep the file in this browser so the project survives a reload.
-      idbSave(id, file).catch((err) => console.error("[clips] couldn't store on device", err))
+      // Keep the file in this browser so the project survives a reload
+      // (one at a time after the import, so it doesn't compete with playback).
+      saveQueue.current = saveQueue.current.then(() => idbSave(id, file)).catch((err) => console.error("[clips] couldn't store on device", err))
       setImporting({ done: ++done, total: files.length })
       const d = Math.max(0, duration)
       return { id, name: file.name, url: URL.createObjectURL(file), thumbnail, duration: d, trimStart: 0, trimEnd: d, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true, role: "normal", muteAudio: false }
@@ -673,7 +676,10 @@ export default function App() {
   useEffect(() => {
     if (isPlayingReel) return
     if (!activePrimaryRef.current) { activePrimaryRef.current = true; videoRef.current = primaryRef.current; setActivePrimary(true) }
-    bufferRef.current?.pause()
+    // Release the second video so phones keep a decoder free for the preview.
+    const buf = bufferRef.current
+    if (buf && buf.getAttribute("src")) { buf.pause(); buf.removeAttribute("src"); buf.load() }
+    setPlayError(null)
     if (selectedClip) loadInto(primaryRef.current, selectedClip)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlayingReel, selectedClip?.id, selectedClip?.trimStart, selectedClip?.trimEnd])
@@ -840,6 +846,11 @@ export default function App() {
                       className="absolute inset-0 h-full w-full object-cover"
                       style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear" }}
                       onTimeUpdate={() => { if (activePrimaryRef.current === isPrimary) handleVideoTimeUpdate() }}
+                      onError={(e) => {
+                        if (activePrimaryRef.current !== isPrimary || !e.currentTarget.getAttribute("src")) return
+                        const code = e.currentTarget.error?.code
+                        setPlayError(code === 4 ? "This browser can't play this clip's video format." : code === 3 ? "This clip couldn't be decoded. The phone may be out of video memory: close other tabs and try again." : "This clip couldn't be loaded. Try adding the file again.")
+                      }}
                       onEnded={() => { if (activePrimaryRef.current === isPrimary) handleVideoEnded() }} />
                   )
                 })}
@@ -857,6 +868,9 @@ export default function App() {
                   </div>
                 )}
 
+                {playError && !isPlayingReel && (
+                  <div className="absolute inset-x-3 bottom-3 z-20 rounded-lg bg-red-950/90 px-3 py-2 text-xs text-red-100" role="alert">{playError}</div>
+                )}
                 {selectedClip?.replayOf && videoVisible && (
                   <div className="pointer-events-none absolute right-3 top-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black">REPLAY</div>
                 )}
