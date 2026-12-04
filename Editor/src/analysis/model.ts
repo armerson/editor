@@ -49,7 +49,89 @@ export type AnalysisProject = {
   players: string[]
   /** Second half start per source (seconds), for half-by-half comparison. */
   halfTime: Record<string, number>
+  /** Telestration drawn over the video (phase 2). */
+  drawings: Drawing[]
+  /** Moments where the video holds still while the coach explains. */
+  freezes: Freeze[]
+  /** Stretches played in slow motion. */
+  slowMos: SlowMo[]
   updatedAt: number
+}
+
+/** A point on the video frame: 0–1 across and down, so drawings fit any screen or export size. */
+export type Point = { x: number; y: number }
+
+export type DrawingKind = "arrow" | "curve" | "dashed" | "circle" | "spotlight" | "line" | "zone" | "freehand" | "text" | "number"
+
+export type Drawing = {
+  id: string
+  sourceId: string
+  kind: DrawingKind
+  /** arrow/dashed/line: [from, to]; curve: [from, to, bend]; circle/spotlight: [centre, edge]; zone: corners; freehand: path; text/number: [position]. */
+  points: Point[]
+  color: string
+  text?: string
+  /** Shown while the video is between these times (seconds into the source). */
+  start: number
+  end: number
+}
+
+export type Freeze = { id: string; sourceId: string; time: number; seconds: number }
+export type SlowMo = { id: string; sourceId: string; start: number; end: number; rate: number }
+
+export const DRAW_COLOURS = ["#facc15", "#ffffff", "#ef4444", "#3b82f6", "#22c55e", "#f97316", "#000000"]
+
+/** How long a new drawing stays up once the video plays on (seconds). */
+export const DEFAULT_DRAWING_SECONDS = 4
+
+export function newDrawing(sourceId: string, kind: DrawingKind, points: Point[], color: string, time: number, text?: string): Drawing {
+  return { id: uid(), sourceId, kind, points: points.map(clampPoint), color, text, start: Math.max(0, time), end: time + DEFAULT_DRAWING_SECONDS }
+}
+
+export const clampPoint = (p: Point): Point => ({ x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) })
+
+/** Drawings on screen at `time` for a video. */
+export const visibleDrawings = (drawings: Drawing[], sourceId: string, time: number) =>
+  drawings.filter((d) => d.sourceId === sourceId && time >= d.start - 0.001 && time <= d.end + 0.001)
+
+/** Moves a drawing, keeping it on the frame. */
+export function moveDrawing(d: Drawing, dx: number, dy: number): Drawing {
+  const xs = d.points.map((p) => p.x), ys = d.points.map((p) => p.y)
+  const ddx = clamp(dx, -Math.min(...xs), 1 - Math.max(...xs))
+  const ddy = clamp(dy, -Math.min(...ys), 1 - Math.max(...ys))
+  return { ...d, points: d.points.map((p) => ({ x: p.x + ddx, y: p.y + ddy })) }
+}
+
+/** Bounding box (0–1), padded so thin lines and small labels are easy to tap. */
+export function drawingBounds(d: Drawing, pad = 0.03): { x0: number; y0: number; x1: number; y1: number } {
+  let pts = d.points
+  if ((d.kind === "circle" || d.kind === "spotlight") && pts.length >= 2) {
+    const r = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
+    pts = [{ x: pts[0].x - r, y: pts[0].y - r }, { x: pts[0].x + r, y: pts[0].y + r }]
+  }
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y)
+  const extra = d.kind === "text" || d.kind === "number" ? 0.04 : 0
+  return { x0: Math.min(...xs) - pad - extra, y0: Math.min(...ys) - pad - extra, x1: Math.max(...xs) + pad + extra * 3, y1: Math.max(...ys) + pad + extra }
+}
+
+/** The top-most visible drawing under a point, if any. */
+export function hitDrawing(drawings: Drawing[], p: Point): Drawing | undefined {
+  for (let i = drawings.length - 1; i >= 0; i--) {
+    const b = drawingBounds(drawings[i])
+    if (p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) return drawings[i]
+  }
+  return undefined
+}
+
+/** A freeze the playhead has just crossed (from `prev` to `now`), if any. */
+export function crossedFreeze(freezes: Freeze[], sourceId: string, prev: number, now: number): Freeze | undefined {
+  if (now <= prev || now - prev > 1.5) return undefined // ignore seeks and jumps
+  return freezes.find((f) => f.sourceId === sourceId && f.time > prev && f.time <= now)
+}
+
+/** Playback speed at `time`: the slow-motion rate inside a slow stretch, else 1. */
+export function rateAt(slowMos: SlowMo[], sourceId: string, time: number): number {
+  return slowMos.find((s) => s.sourceId === sourceId && time >= s.start && time < s.end)?.rate ?? 1
 }
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -70,7 +152,7 @@ export const CATEGORY_COLOURS = ["#facc15", "#f97316", "#ef4444", "#ec4899", "#a
 const uid = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2))
 
 export function newProject(title = "Match analysis"): AnalysisProject {
-  return { version: ANALYSIS_VERSION, id: uid(), title, sources: [], categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })), tags: [], before: 5, after: 5, players: [], halfTime: {}, updatedAt: Date.now() }
+  return { version: ANALYSIS_VERSION, id: uid(), title, sources: [], categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })), tags: [], before: 5, after: 5, players: [], halfTime: {}, drawings: [], freezes: [], slowMos: [], updatedAt: Date.now() }
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -146,6 +228,9 @@ export function parseAnalysisProject(raw: string | null): AnalysisProject | null
       categories: Array.isArray(p.categories) && p.categories.length ? p.categories : base.categories,
       players: Array.isArray(p.players) ? p.players : [],
       halfTime: p.halfTime && typeof p.halfTime === "object" ? p.halfTime : {},
+      drawings: Array.isArray(p.drawings) ? p.drawings.filter((d) => d && Array.isArray(d.points) && d.points.length > 0) : [],
+      freezes: Array.isArray(p.freezes) ? p.freezes : [],
+      slowMos: Array.isArray(p.slowMos) ? p.slowMos : [],
       tags: p.tags.filter((t) => t && typeof t.time === "number" && typeof t.start === "number" && typeof t.end === "number").map((t) => ({ ...t, players: Array.isArray(t.players) ? t.players : [], note: t.note ?? "" })),
     } as AnalysisProject
   } catch {

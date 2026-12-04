@@ -17,6 +17,8 @@ export type PlayerApi = {
   pause: () => void
   play: () => void
   setSpeed: (s: number) => void
+  /** The speed chosen in the speed menu. */
+  speed: () => number
   fullscreen: () => void
   video: () => HTMLVideoElement | null
 }
@@ -49,6 +51,7 @@ export const Player = forwardRef<PlayerApi, Props>(function Player({ src, marker
     pause: () => video.current?.pause(),
     play: () => { void video.current?.play().catch(() => {}) },
     setSpeed: (s) => { setSpeedState(s); if (video.current) video.current.playbackRate = s },
+    speed: () => speed,
     fullscreen: () => {
       const el = frame.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null
       const v = video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null

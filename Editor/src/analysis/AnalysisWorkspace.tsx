@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import { Player, type PlayerApi } from "./Player"
 import { TagList } from "./TagList"
+import { DrawingLayer } from "./DrawingLayer"
+import { DrawSurface, DrawToolbar, type Tool } from "./Telestrator"
 import {
-  CATEGORY_COLOURS, addCategory, createTag, filterTags, formatClock, matchSource, newProject, parseAnalysisProject, removeCategory, setTagBound,
-  type AnalysisProject, type AnalysisSource, type Tag,
+  CATEGORY_COLOURS, DRAW_COLOURS, addCategory, createTag, crossedFreeze, filterTags, formatClock, matchSource, newProject, parseAnalysisProject, rateAt, removeCategory, setTagBound, visibleDrawings,
+  type AnalysisProject, type AnalysisSource, type Drawing, type Tag,
 } from "./model"
 import { loadAnalysis, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
 import { MoreOptions } from "../components/ui"
@@ -41,6 +43,18 @@ export function AnalysisWorkspace({ active }: Props) {
   const fileInput = useRef<HTMLInputElement | null>(null)
   const importInput = useRef<HTMLInputElement | null>(null)
   const clipEnd = useRef<number | null>(null)
+  // Drawing
+  const [drawOpen, setDrawOpen] = useState(false)
+  const [tool, setTool] = useState<Tool>("arrow")
+  const [color, setColor] = useState(DRAW_COLOURS[0])
+  const [drawSelected, setDrawSelected] = useState<string | null>(null)
+  const [past, setPast] = useState<Drawing[][]>([])
+  const [future, setFuture] = useState<Drawing[][]>([])
+  const dragging = useRef(false)
+  // Coaching playback: freezes and slow motion play as they'll export.
+  const [coaching, setCoaching] = useState(true)
+  const prevTime = useRef(0)
+  const freezeTimer = useRef<number | null>(null)
 
   const update = (fn: (p: AnalysisProject) => AnalysisProject) => setProject((p) => ({ ...fn(p), updatedAt: Date.now() }))
   const say = (msg: string) => { setStatus(msg); window.setTimeout(() => setStatus((s) => (s === msg ? null : s)), 3000) }
@@ -125,20 +139,63 @@ export function AnalysisWorkspace({ active }: Props) {
 
   function onTime(t: number) {
     setTime(t)
+    const v = player.current?.video()
     if (clipEnd.current != null && t >= clipEnd.current) { player.current?.pause(); clipEnd.current = null }
+    if (coaching && v && !v.paused && activeSourceId) {
+      const f = crossedFreeze(project.freezes, activeSourceId, prevTime.current, t)
+      if (f) {
+        v.pause()
+        v.currentTime = f.time
+        freezeTimer.current = window.setTimeout(() => { freezeTimer.current = null; void v.play().catch(() => {}) }, f.seconds * 1000)
+      }
+      const want = rateAt(project.slowMos, activeSourceId, t) * (rateAt(project.slowMos, activeSourceId, t) === 1 ? player.current?.speed() ?? 1 : 1)
+      if (Math.abs(v.playbackRate - want) > 0.01) v.playbackRate = want
+    }
+    prevTime.current = t
   }
 
+  // ── Drawing ──
+  const setDrawings = (next: Drawing[], record = true) => {
+    if (record) { setPast((h) => [...h.slice(-49), project.drawings]); setFuture([]) }
+    update((p) => ({ ...p, drawings: next }))
+  }
+  const undo = () => { const prev = past.at(-1); if (!prev) return; setFuture((f) => [project.drawings, ...f]); setPast((h) => h.slice(0, -1)); update((p) => ({ ...p, drawings: prev })); setDrawSelected(null) }
+  const redo = () => { const next = future[0]; if (!next) return; setPast((h) => [...h, project.drawings]); setFuture((f) => f.slice(1)); update((p) => ({ ...p, drawings: next })) }
+  const shown = activeSourceId ? visibleDrawings(project.drawings, activeSourceId, time) : []
+  const selectedDrawing = project.drawings.find((d) => d.id === drawSelected) ?? null
+  const openDrawing = (open: boolean) => { setDrawOpen(open); if (open) { player.current?.pause(); if (freezeTimer.current) { window.clearTimeout(freezeTimer.current); freezeTimer.current = null } } else setDrawSelected(null) }
+  const changeDrawing = (d: Drawing, commit: boolean) => {
+    if (!commit && !dragging.current) { dragging.current = true; setPast((h) => [...h.slice(-49), project.drawings]); setFuture([]) }
+    if (commit) dragging.current = false
+    update((p) => ({ ...p, drawings: p.drawings.map((x) => (x.id === d.id ? d : x)) }))
+  }
+  const showFor = (s: number | "clip") => {
+    if (!selectedDrawing) return
+    const tagHere = project.tags.find((t) => t.sourceId === selectedDrawing.sourceId && selectedDrawing.start >= t.start && selectedDrawing.start <= t.end)
+    const end = s === "clip" ? (tagHere?.end ?? selectedDrawing.start + 8) : selectedDrawing.start + s
+    setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, end } : d)))
+  }
+  const addFreeze = () => { if (!activeSourceId) return; update((p) => ({ ...p, freezes: [...p.freezes.filter((f) => !(f.sourceId === activeSourceId && Math.abs(f.time - time) < 0.2)), { id: crypto.randomUUID(), sourceId: activeSourceId, time, seconds: 3 }] })); say(`Freeze for 3 s at ${formatClock(time, true)}`) }
+  const addSlowMo = () => { if (!activeSourceId) return; update((p) => ({ ...p, slowMos: [...p.slowMos, { id: crypto.randomUUID(), sourceId: activeSourceId, start: time, end: time + 3, rate: 0.5 }] })); say(`Slow motion from ${formatClock(time, true)} for 3 s`) }
+
   // Keyboard: space, ←/→, , and . (frames), 1–9 tag, F fullscreen, [ ] clip bounds.
-  const keys = useRef({ tag, selected, source })
-  keys.current = { tag, selected, source }
+  const keys = useRef({ tag, selected, source, undo: () => {}, redo: () => {}, deleteDrawing: () => {} })
+  keys.current = {
+    tag, selected, source, undo, redo,
+    deleteDrawing: () => { if (drawOpen && drawSelected) { setDrawings(project.drawings.filter((d) => d.id !== drawSelected)); setDrawSelected(null) } },
+  }
   useEffect(() => {
     if (!active) return
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return
+      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable) return
+      const k = keys.current
+      if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) k.redo(); else k.undo(); return }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "y" || e.key === "Y")) { e.preventDefault(); k.redo(); return }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === "Delete" || e.key === "Backspace") { k.deleteDrawing(); return }
       const p = player.current
       if (!p) return
-      const k = keys.current
       if (e.key === " ") { e.preventDefault(); p.toggle() }
       else if (e.key === "ArrowLeft") { e.preventDefault(); p.skip(e.shiftKey ? -1 : -5) }
       else if (e.key === "ArrowRight") { e.preventDefault(); p.skip(e.shiftKey ? 1 : 5) }
@@ -209,15 +266,56 @@ export function AnalysisWorkspace({ active }: Props) {
           </div>
         )}
 
-        <Player ref={player} src={src} markers={markers}
+        <Player ref={player} src={src}
+          markers={[...markers,
+            ...project.freezes.filter((f) => f.sourceId === activeSourceId).map((f) => ({ id: `freeze:${f.id}`, time: f.time, color: "#e0f2fe", label: `Freeze ${f.seconds}s at ${formatClock(f.time)}` })),
+            ...project.slowMos.filter((m) => m.sourceId === activeSourceId).map((m) => ({ id: `slow:${m.id}`, time: m.start, color: "#67e8f9", label: `Slow motion at ${formatClock(m.start)}` }))]}
+          overlay={<>
+            <DrawingLayer drawings={shown} selectedId={drawOpen ? drawSelected : null} />
+            {drawOpen && activeSourceId && (
+              <DrawSurface sourceId={activeSourceId} time={time} tool={tool} color={color} visible={shown} selectedId={drawSelected}
+                onSelect={setDrawSelected} onAdd={(d) => setDrawings([...project.drawings, d])} onChange={changeDrawing}
+                nextNumber={() => String(project.drawings.filter((d) => d.kind === "number" && d.sourceId === activeSourceId && d.start <= time + 0.01 && d.end >= time).length + 1)} />
+            )}
+          </>}
           range={selected && selected.sourceId === activeSourceId ? { start: selected.start, end: selected.end, color: catById.get(selected.categoryId)?.color ?? "#fff" } : null}
-          onTime={onTime} onMarker={(id) => { const t = project.tags.find((x) => x.id === id); if (t) selectTag(t) }}
+          onTime={onTime} onMarker={(id) => {
+            if (id.startsWith("freeze:") || id.startsWith("slow:")) { const [kind, rest] = id.split(":"); const at = kind === "freeze" ? project.freezes.find((f) => f.id === rest)?.time : project.slowMos.find((m) => m.id === rest)?.start; if (at != null) player.current?.seek(at); return }
+            const t = project.tags.find((x) => x.id === id); if (t) selectTag(t)
+          }}
           empty={
             <button type="button" onClick={() => fileInput.current?.click()} className="flex flex-col items-center gap-2 text-neutral-400">
               <span className="rounded-lg bg-yellow-500 px-4 py-2 text-sm font-bold text-black">+ Add match video</span>
               <span className="text-xs text-neutral-500">A full match or clips, e.g. downloaded from Veo. It stays on this device.</span>
             </button>
           } />
+
+        {source && (
+          <DrawToolbar open={drawOpen} onToggle={() => openDrawing(!drawOpen)} tool={tool} setTool={(t) => { setTool(t); if (t !== "select") setDrawSelected(null) }}
+            color={color} setColor={(c) => { setColor(c); if (selectedDrawing) setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, color: c } : d))) }}
+            canUndo={past.length > 0} canRedo={future.length > 0} onUndo={undo} onRedo={redo}
+            selected={selectedDrawing} onDelete={() => { setDrawings(project.drawings.filter((d) => d.id !== drawSelected)); setDrawSelected(null) }}
+            onClear={() => { const ids = new Set(shown.map((d) => d.id)); if (ids.size) setDrawings(project.drawings.filter((d) => !ids.has(d.id))) }}
+            onShowFor={showFor} onFreeze={addFreeze} onSlowMo={addSlowMo} coaching={coaching} setCoaching={setCoaching} />
+        )}
+        {source && (project.freezes.some((f) => f.sourceId === source.id) || project.slowMos.some((m) => m.sourceId === source.id)) && (
+          <div className="mt-1.5 flex flex-wrap gap-1 text-[10px]">
+            {project.freezes.filter((f) => f.sourceId === source.id).sort((a, b) => a.time - b.time).map((f) => (
+              <span key={f.id} className="flex items-center gap-1 rounded-full border border-neutral-700 px-2 py-0.5 text-neutral-300">
+                <button type="button" onClick={() => player.current?.seek(f.time)}>❄ {formatClock(f.time)}</button>
+                <button type="button" onClick={() => update((p) => ({ ...p, freezes: p.freezes.map((x) => (x.id === f.id ? { ...x, seconds: x.seconds >= 8 ? 2 : x.seconds + 1 } : x)) }))} title="Change length" className="text-neutral-400">{f.seconds}s</button>
+                <button type="button" onClick={() => update((p) => ({ ...p, freezes: p.freezes.filter((x) => x.id !== f.id) }))} aria-label="Remove freeze" className="text-neutral-500 hover:text-red-400">×</button>
+              </span>
+            ))}
+            {project.slowMos.filter((m) => m.sourceId === source.id).sort((a, b) => a.start - b.start).map((m) => (
+              <span key={m.id} className="flex items-center gap-1 rounded-full border border-neutral-700 px-2 py-0.5 text-neutral-300">
+                <button type="button" onClick={() => player.current?.seek(m.start)}>🐢 {formatClock(m.start)}–{formatClock(m.end)}</button>
+                <button type="button" onClick={() => update((p) => ({ ...p, slowMos: p.slowMos.map((x) => (x.id === m.id ? { ...x, rate: x.rate === 0.5 ? 0.25 : 0.5 } : x)) }))} title="Change speed" className="text-neutral-400">{m.rate}×</button>
+                <button type="button" onClick={() => update((p) => ({ ...p, slowMos: p.slowMos.filter((x) => x.id !== m.id) }))} aria-label="Remove slow motion" className="text-neutral-500 hover:text-red-400">×</button>
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* One-tap tagging */}
         <div className="mt-3">
