@@ -1,7 +1,8 @@
 import {
   closestCenter,
   DndContext,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core"
@@ -73,10 +74,12 @@ type TrimHandleProps = {
 
 function TrimHandle({ side, clip, pxPerSec, goalTimesInClip, onTrim }: TrimHandleProps) {
   const dragRef = useRef<{ startX: number; startTrim: number } | null>(null)
+  const frame = useRef(0)
 
   return (
     <div
-      className={`absolute top-0 bottom-0 z-20 flex w-2.5 items-center justify-center ${
+      style={{ touchAction: "none" }}
+      className={`absolute top-0 bottom-0 z-20 flex w-2.5 items-center justify-center [@media(pointer:coarse)]:w-5 ${
         side === "left" ? "left-0" : "right-0"
       } cursor-ew-resize`}
       onPointerDown={(e) => {
@@ -89,7 +92,12 @@ function TrimHandle({ side, clip, pxPerSec, goalTimesInClip, onTrim }: TrimHandl
       }}
       onPointerMove={(e) => {
         if (!dragRef.current) return
-        const dSec = (e.clientX - dragRef.current.startX) / pxPerSec
+        const clientX = e.clientX
+        // At most one trim update per screen frame keeps dragging smooth on phones.
+        cancelAnimationFrame(frame.current)
+        frame.current = requestAnimationFrame(() => {
+        if (!dragRef.current) return
+        const dSec = (clientX - dragRef.current.startX) / pxPerSec
         if (side === "left") {
           // Snap to 0 (clip start) and any goal times in this clip
           const raw = dragRef.current.startTrim + dSec
@@ -103,6 +111,7 @@ function TrimHandle({ side, clip, pxPerSec, goalTimesInClip, onTrim }: TrimHandl
           const newEnd = Math.max(clip.trimStart + 0.5, Math.min(clip.duration, snapped))
           onTrim(clip.id, clip.trimStart, newEnd)
         }
+        })
       }}
       onPointerUp={(e) => {
         dragRef.current = null
@@ -168,12 +177,8 @@ function ClipCell({ clip, isSelected, hasGoals, widthPx, pxPerSec, goalTimesInCl
       {/* Thumbnail */}
       <div className="relative h-8 w-full overflow-hidden bg-neutral-800">
         {clip.thumbnail ? (
-          <img
-            src={clip.thumbnail}
-            alt={clip.name}
-            className="h-full w-full object-cover"
-            draggable={false}
-          />
+          <div role="img" aria-label={clip.name} className="h-full w-full"
+            style={{ backgroundImage: `url(${clip.thumbnail})`, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" }} />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <svg className="h-5 w-5 text-neutral-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -336,6 +341,7 @@ type Props = {
 const MIN_PX_PER_SEC = 20
 const MAX_PX_PER_SEC = 120
 const DEFAULT_PX_PER_SEC = 36
+const MAX_TIMELINE_PX = 12000
 
 export function TimelineTrack({
   clips,
@@ -361,7 +367,10 @@ export function TimelineTrack({
   const [pxPerSec, setPxPerSec] = useState(DEFAULT_PX_PER_SEC)
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
+    // Mouse: drag after 8 px. Touch: a swipe scrolls the timeline; press and
+    // hold about a third of a second to pick a clip up and reorder it.
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 8 } })
   )
 
   // Map clipId → goal times (in clip seconds) for snapping and ClipCell badge
@@ -387,7 +396,10 @@ export function TimelineTrack({
     0
   )
   const totalReelDuration = totalDuration ?? introDuration + clipsTrimmedDuration + outroDuration
-  const timelineWidthPx = Math.max(totalReelDuration * pxPerSec, 320)
+  // Keep the strip a size phones can scroll smoothly (long Veo clips get very wide).
+  const maxPxPerSec = Math.max(MIN_PX_PER_SEC, Math.min(MAX_PX_PER_SEC, MAX_TIMELINE_PX / Math.max(1, totalReelDuration)))
+  const effectivePxPerSec = Math.min(pxPerSec, maxPxPerSec)
+  const timelineWidthPx = Math.max(totalReelDuration * effectivePxPerSec, 320)
 
   const goalMarkers = clipStarts
     ? goals.flatMap((g) => {
@@ -433,17 +445,17 @@ export function TimelineTrack({
         <input
           type="range"
           min={MIN_PX_PER_SEC}
-          max={MAX_PX_PER_SEC}
-          step={4}
-          value={pxPerSec}
+          max={Math.round(maxPxPerSec)}
+          step={1}
+          value={Math.round(effectivePxPerSec)}
           onChange={(e) => setPxPerSec(Number(e.target.value))}
           className="h-1 w-24 cursor-pointer accent-yellow-500"
-          title={`Timeline zoom: ${pxPerSec}px/s`}
+          title={`Timeline zoom: ${Math.round(effectivePxPerSec)}px/s`}
         />
         <span className="text-[10px] tabular-nums text-neutral-500">{totalReelDuration > 0 ? `${Math.round(totalReelDuration)}s` : ""}</span>
       </div>
 
-      <div className="overflow-x-auto pb-2">
+      <div className="overflow-x-auto overscroll-x-contain pb-2" style={{ touchAction: "pan-x pan-y" }}>
       <div
         className={`relative${onAddGoalAtReelTime ? " cursor-crosshair" : ""}`}
         style={{ width: timelineWidthPx, minWidth: "100%" }}
@@ -498,7 +510,7 @@ export function TimelineTrack({
                 )}
                 <div className="relative h-8 w-full overflow-hidden bg-neutral-800">
                   {clip.thumbnail ? (
-                    <img src={clip.thumbnail} alt={clip.name} className="h-full w-full object-cover" draggable={false} />
+                    <div role="img" aria-label={clip.name} className="h-full w-full" style={{ backgroundImage: `url(${clip.thumbnail})`, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" }} />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center">
                       <svg className="h-5 w-5 text-neutral-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -538,7 +550,7 @@ export function TimelineTrack({
               </div>
               <IntroTrimHandle
                 introDurationSeconds={introDuration}
-                pxPerSec={pxPerSec}
+                pxPerSec={effectivePxPerSec}
                 onTrimIntro={onTrimIntro}
               />
             </button>
@@ -570,7 +582,7 @@ export function TimelineTrack({
                       isSelected={selectedClipId === clip.id}
                       hasGoals={hasGoals}
                       widthPx={widthPx}
-                      pxPerSec={pxPerSec}
+                      pxPerSec={effectivePxPerSec}
                       goalTimesInClip={goalTimesByClip.get(clip.id) ?? []}
                       onSelect={onSelectClip}
                       onTrim={onTrimClip}
@@ -609,7 +621,7 @@ export function TimelineTrack({
               </div>
               <OutroTrimHandle
                 outroDurationSeconds={outroDuration}
-                pxPerSec={pxPerSec}
+                pxPerSec={effectivePxPerSec}
                 onTrimOutro={onTrimOutro}
               />
             </button>
@@ -642,7 +654,7 @@ export function TimelineTrack({
                 )}
                 <div className="relative h-8 w-full overflow-hidden bg-neutral-800">
                   {clip.thumbnail ? (
-                    <img src={clip.thumbnail} alt={clip.name} className="h-full w-full object-cover" draggable={false} />
+                    <div role="img" aria-label={clip.name} className="h-full w-full" style={{ backgroundImage: `url(${clip.thumbnail})`, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" }} />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center">
                       <svg className="h-5 w-5 text-neutral-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>

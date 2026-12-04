@@ -77,7 +77,7 @@ export default function App() {
   const [videoCurrentTime, setVideoCurrentTime] = useState(0)
   const [currentReelTime, setCurrentReelTime] = useState(0)
   const [toastText, setToastText] = useState<string | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768)
   const [autoSaveStatus, setAutoSaveStatus] = useState<"saved" | "pending" | null>(null)
   const [draftBanner, setDraftBanner] = useState<"visible" | "dismissed" | null>(null)
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768)
@@ -389,6 +389,7 @@ export default function App() {
     setClips((prev) => [...prev, ...newClips])
     setSelectedClipId((id) => id ?? newClips[0]?.id ?? null)
     setImporting(null)
+    if (window.innerWidth < 768) setSidebarOpen(false) // show the preview and timeline on phones
     toast(newClips.length === 1 ? "Clip added" : `${newClips.length} clips added in name order`)
   }
 
@@ -745,10 +746,6 @@ export default function App() {
             {!isMobile && <button type="button" onClick={handleSaveProject} className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm hover:bg-neutral-800">Save</button>}
             {!isMobile && <button type="button" onClick={handleLoadProject} className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm hover:bg-neutral-800">Load</button>}
             {!isMobile && (
-              <button type="button" onClick={handlePlayReel} disabled={clips.length === 0}
-                className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40">▶ Play Reel</button>
-            )}
-            {!isMobile && (
               <button type="button" onClick={handleExportProject}
                 className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-300 hover:bg-neutral-800">Export JSON</button>
             )}
@@ -827,9 +824,14 @@ export default function App() {
           <div className="p-5">
             <div className="mb-3 flex items-center justify-between gap-4">
               <AspectRatioPicker value={aspectRatio} onChange={setAspectRatio} />
-              <span className="text-xs tabular-nums text-neutral-500">
-                {isPlayingReel ? "▶ Playing" : "Preview"} · {formatTime(currentReelTime)} / {formatTime(totalReelDuration)}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs tabular-nums text-neutral-500">{formatTime(currentReelTime)} / {formatTime(totalReelDuration)}</span>
+                <button type="button" disabled={clips.length === 0}
+                  onClick={() => (isPlayingReel ? stopAndSelect({ clipId: settingsClip?.id ?? null }) : handlePlayReel())}
+                  className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400 disabled:cursor-not-allowed disabled:opacity-40">
+                  {isPlayingReel ? "■ Stop" : "▶ Play reel"}
+                </button>
+              </div>
             </div>
 
             {/* Preview: fills the frame like the final video */}
