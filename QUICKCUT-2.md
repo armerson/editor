@@ -157,10 +157,9 @@ fits itself with a "Zoom in to trim" toggle. The original list:
   server-render counter, and if it's rarely used: move music search to a
   Vercel function, remove server rendering, Firebase and accounts, and shut
   down Railway.
-- **Analysis (phase 4) is the paid extra**: start with a yearly club/team
-  licence unlocked by a code (checked by a tiny Vercel function), then a
-  free trial; app-store purchase later if wanted. Give it free to a few
-  friendly clubs for feedback first.
+- **Analysis is free** too (decided with the Video Analysis Studio brief;
+  this replaces the earlier "paid extra" idea), as part of the wider ClubOS
+  football software. See section 2e.
 - Before charging: check Remotion's licence terms for paid use, and music
   licences.
 - **Launch checklist**: simpler UI (2c), iPhone testing, optional "Made with
@@ -181,6 +180,32 @@ fits itself with a "Zoom in to trim" toggle. The original list:
   and deciding whether to drop the beta sign-in screen for a free launch.
 - Small follow-ups: "clear old footage" (IndexedDB copies of big files fill
   phones), tell coaches to download short clips from Veo.
+
+## 2e. Video Analysis Studio
+
+A second workspace beside Highlights (switch at the top; both stay open so
+nothing is lost). Code in `Editor/src/analysis/`; the Highlights workflow is
+unchanged. Model and storage are plain data (`model.ts`, tested):
+tags hold times against a source video; videos are never copied into the
+project file. Source videos are kept in this browser (IndexedDB,
+`analysis:<id>`), protected from "Free up space", and relinked by name and
+size if missing.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Playback (0.25–2×, frame steps, ±5 s / ±1 s skips, fullscreen incl. iPhone native), scrubber with colour-coded markers, one-tap tagging (9 default categories + custom, keys 1–9), clip window before/after, adjustable start/end (buttons and `[` `]`), players, notes, category/player filters, half-time point, autosave, export/import, relinking | **Done** |
+| 2 | Drawings and telestration (arrows, curves, dashed runs, circles, spotlight, lines, zones, freehand, text, numbers; colours; undo/redo; move/delete; timed visibility), freeze frames, slow motion segments | Next |
+| 3 | Voice-over recording, coaching sequence preview, playlists (drag order, titles, notes, transitions), export through the Remotion device renderer (720p/1080p, branding, overlays), annotated stills | |
+| 4 | Review dashboard (counts by category, positives vs improvements, by player, by half; coach observations and training priorities, clearly marked as entered by the coach), printable report, JSON/CSV export, saved project list | |
+| 5 | Optional ClubOS interfaces (fixtures, squads, Football Studio, Training Board, player reviews, Graphics Studio) and Veo/analysis data imports: documented JSON, no required sign-in | |
+
+Keyboard: space play/pause · ←/→ 5 s (Shift: 1 s) · `,` `.` one frame ·
+1–9 tag · `[` `]` set the selected clip's start/end · F fullscreen.
+
+Libraries reviewed: native `<video>` covers playback and frame stepping
+(1/30 s); drawings will be plain SVG (no canvas library needed); dnd-kit
+(already used) for playlists; export reuses `@remotion/web-renderer`.
+No new dependencies so far.
 
 ## 3. Principles
 

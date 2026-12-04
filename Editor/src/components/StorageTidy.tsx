@@ -2,6 +2,7 @@
 // reels' clips pile up (camera files are big), so this frees that space.
 import { useState } from "react"
 import { idbDelete, idbKeys } from "../idb"
+import { protectedAnalysisKeys } from "../analysis/storage"
 
 type Props = { keep: string[]; onDone: (message: string) => void }
 
@@ -19,7 +20,8 @@ export function StorageTidy({ keep, onDone }: Props) {
   const tidy = async () => {
     setBusy(true)
     try {
-      const keepSet = new Set(keep)
+      // Also keep match videos the saved analysis project uses.
+      const keepSet = new Set([...keep, ...protectedAnalysisKeys()])
       const old = (await idbKeys()).filter((k) => !keepSet.has(k))
       for (const k of old) await idbDelete(k)
       onDone(old.length ? `Removed ${old.length} old clip${old.length === 1 ? "" : "s"} from this device` : "Nothing to remove")

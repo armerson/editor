@@ -14,8 +14,10 @@ export const PROMOTIONS: Promotion[] = [
   {
     id: "analysis",
     title: "QuickCut Analysis",
-    blurb: "Break down a match with your players: freeze frames, arrows, voice-over and tagged moments, made into short review videos.",
+    blurb: "Free match analysis: tag moments as you watch, add coaching notes, and review clips with your players. Footage stays on your device.",
     icon: "🎯",
+    url: "/?workspace=analysis",
+    cta: "Try it",
   },
   {
     id: "tournaments",

@@ -57,7 +57,7 @@ const ASPECT_RATIO_CLASS: Record<AspectRatioPreset, string> = {
 const DEFAULT_MUSIC: MusicState = { track: null, volume: 0.7, startInReel: 0, startInTrack: 0, endInReel: "", fadeOutDuration: 1, clipAudioOn: true }
 const IDLE_RENDER: RenderState = { status: "idle", jobId: null, progress: 0, downloadUrl: null, error: null }
 
-export default function App() {
+export default function App({ active = true }: { active?: boolean }) {
   // ── Project state ───────────────────────────────────────────────────────────
   const [clips, setClips] = useState<Clip[]>([])
   const [intro, setIntro] = useState<IntroData>(() => ({ ...DEFAULT_INTRO }))
@@ -258,11 +258,18 @@ export default function App() {
     return () => window.removeEventListener("pagehide", onHide)
   }, [])
 
+  // Switching to the Analysis workspace pauses everything here.
+  useEffect(() => {
+    if (active) return
+    setIsPlayingReel(false)
+    primaryRef.current?.pause(); bufferRef.current?.pause(); audioRef.current?.pause()
+  }, [active])
+
   // Ctrl/Cmd+S saves; G marks a goal.
   const shortcutRef = useRef({ save: handleSaveProject, goal: () => {}, dialogOpen: false })
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); shortcutRef.current.save(); return }
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") { if (shortcutRef.current.dialogOpen) return; e.preventDefault(); shortcutRef.current.save(); return }
       if (e.key !== "g" && e.key !== "G") return
       const el = e.target as HTMLElement
       if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable || shortcutRef.current.dialogOpen || e.ctrlKey || e.metaKey || e.altKey) return
@@ -449,7 +456,7 @@ export default function App() {
     if (!selectedClip || !videoRef.current || selectedClip.replayOf || !isNormalClip) return
     setPendingGoal({ clipId: selectedClip.id, timeInClip: videoRef.current.currentTime })
   }
-  shortcutRef.current = { save: handleSaveProject, goal: handleGoalClick, dialogOpen: !!pendingGoal }
+  shortcutRef.current = { save: handleSaveProject, goal: handleGoalClick, dialogOpen: !!pendingGoal || !active }
 
   const handleAddGoalAtReelTime = (reelSeconds: number) => {
     const hit = clipAtReelTime(plan, reelSeconds)

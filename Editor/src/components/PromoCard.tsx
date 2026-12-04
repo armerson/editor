@@ -23,7 +23,7 @@ export function PromoCard({ promo, label, dismissible = true }: Props) {
         <p className="text-sm font-semibold text-neutral-200">{promo.title}</p>
         <p className="mt-0.5 text-xs text-neutral-400">{promo.blurb}</p>
         {promo.url ? (
-          <a href={promo.url} target="_blank" rel="noreferrer" className="mt-1.5 inline-block text-xs font-semibold text-yellow-400 hover:underline">{promo.cta ?? "Find out more"} →</a>
+          <a href={promo.url} {...(promo.url.startsWith("/") ? {} : { target: "_blank", rel: "noreferrer" })} className="mt-1.5 inline-block text-xs font-semibold text-yellow-400 hover:underline">{promo.cta ?? "Find out more"} →</a>
         ) : (
           <span className="mt-1.5 inline-block rounded-full bg-neutral-800 px-2 py-0.5 text-[10px] font-semibold text-neutral-400">Coming soon</span>
         )}
