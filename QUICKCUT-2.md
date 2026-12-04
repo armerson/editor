@@ -130,6 +130,23 @@ renderer is not removed until local rendering has been proven.
 - Not done in this phase: scoreboard styles (one style for now) and a
   measured five-minute run-through by a coach.
 
+## 2c. Next: simpler UI (agreed December 2026, not started)
+
+Do these before phase 4, in this order:
+
+1. Four steps (Clips → Match → Goals → Make video), as bottom tabs on
+   phones; each shows only what it needs. Drop the phone side panel.
+2. "More options" for rarely used settings: Save/Load/Export JSON (move to
+   a small menu; autosave covers most use), clip role, music start/end/fade
+   (keep track + volume visible), scoreboard start score and separate
+   scoreboard names (auto-filled from Team/Opponent), minute marker, scorer
+   toggles, goal before/after seconds and slow-motion setting.
+3. Remove the separate clip list; the timeline shows every clip.
+4. Remember the last club branding and apply it to new reels.
+5. One finish button: "Make video" (720p default on phones); 1080p and
+   "Render on server" tucked underneath; problems box only when blocking.
+6. Timeline fits itself; replace the zoom slider with "zoom to clip".
+
 ## 3. Principles
 
 Standalone and club-neutral; speed over feature count; local-first processing
