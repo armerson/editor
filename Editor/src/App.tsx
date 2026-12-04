@@ -10,9 +10,9 @@ import { validateProjectForExport } from "./lib/validateProject"
 import type { AspectRatioPreset, Clip, ClipRole, ClubProfile, GoalEvent, IntroData, OutroData, ProjectData, RenderState, ScoreboardData } from "./types"
 import { ClubProfilePanel } from "./components/ClubProfilePanel"
 import { useClubProfiles } from "./hooks/useClubProfiles"
-import { IntroCard } from "./components/IntroCard"
-import { OutroCard } from "./components/OutroCard"
-import { ScoreboardOverlay } from "./components/ScoreboardOverlay"
+import { CardPreview, ScoreboardPreview } from "./components/ReelOverlays"
+import { projectJsonToHighlightReelData } from "../../Renderer/src/data/projectAdapter"
+import { scoreAt } from "./lib/score"
 import { AspectRatioPicker } from "./components/AspectRatioPicker"
 import { ValidationPanel } from "./components/ValidationPanel"
 import { RenderPanel } from "./components/RenderPanel"
@@ -137,7 +137,10 @@ export default function App() {
   const computedScore = outroScore({ outro: { ...outro, finalScore: "" }, scoreboard, goals })
   const recentScorers = [...new Set(goals.map((g) => g.scorerName).filter((n) => n && n !== "Unknown"))].reverse()
 
-  const deviceValidationErrors = validateProjectForExport(buildDeviceProject(editorState) as unknown as ProjectData)
+  const deviceProject = buildDeviceProject(editorState)
+  const deviceValidationErrors = validateProjectForExport(deviceProject as unknown as ProjectData)
+  // What the renderer will draw (intro, outro, scoreboard), for the preview.
+  const reelData = projectJsonToHighlightReelData(deviceProject, { videoBasePath: "/" })
   const serverBusy = renderState.status === "submitting" || renderState.status === "queued" || renderState.status === "rendering"
   const fileName = safeFileName(projectTitle)
 
@@ -806,7 +809,8 @@ export default function App() {
             <ClubProfilePanel profiles={clubProfiles} currentTeamName={intro.teamName} onSave={handleSaveClubProfile} onApply={handleApplyClubProfile} onDelete={deleteClubProfile} />
             <MatchPanel intro={intro} setIntro={setIntro} introEnabled={introEnabled} setIntroEnabled={setIntroEnabled}
               scoreboard={scoreboard} setScoreboard={setScoreboard} onPickBadge={(side) => pickImage({ kind: "badge", side })} />
-            <OutroPanel outro={outro} setOutro={setOutro} intro={intro} computedScore={computedScore}
+            <OutroPanel outro={outro} setOutro={setOutro} computedScore={computedScore}
+              preview={reelData.outro ? <CardPreview kind="outro" data={reelData} presetId="landscape" playing={false} /> : null}
               onPickSponsor={(index) => pickImage({ kind: "sponsor", index })} onRemoveSponsor={handleRemoveSponsorLogo} />
 
             {isMobile && (
@@ -857,8 +861,10 @@ export default function App() {
                   )
                 })}
 
-                {isPlayingReel && showIntroCard && introEnabled && <IntroCard intro={intro} className="absolute inset-0 h-full w-full" />}
-                {isPlayingReel && showOutroCard && outro.enabled && <OutroCard outro={{ ...outro, finalScore: outroScore(editorState) }} intro={intro} className="absolute inset-0 h-full w-full" />}
+                {isPlayingReel && showIntroCard && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} />}
+                {isPlayingReel && showOutroCard && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} />}
+                {!isPlayingReel && introSelected && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} playing={false} frame={reelData.intro.durationSeconds * 30 - 20} />}
+                {!isPlayingReel && outroSelected && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} playing={false} />}
 
                 {!selectedClip?.url && !isPlayingReel && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-neutral-500">
@@ -880,9 +886,12 @@ export default function App() {
                   <button type="button" onClick={handleGoalClick} title="Mark a goal here (G)"
                     className="absolute right-3 top-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400">⚽ GOAL</button>
                 )}
-                {selectedClip?.url && isNormalClip && selectedClip.showScoreboard && !overlayHidden && (
-                  <ScoreboardOverlay scoreboard={scoreboard} minuteMarker={selectedClip.minuteMarker ?? ""} goals={goals} clips={reelPlaybackOrder} clipId={selectedClip.id} currentTimeInClip={videoCurrentTime} showScorerAfterGoal={selectedClip.showScorerAfterGoal} />
-                )}
+                {selectedClip?.url && isNormalClip && selectedClip.showScoreboard && !overlayHidden && reelData.scoreboard && !introSelected && !outroSelected && (() => {
+                  const now = scoreAt({ scoreboard, goals, order: reelPlaybackOrder.map((c) => c.id), clipId: selectedClip.id, timeInClip: videoCurrentTime })
+                  const scorer = selectedClip.showScorerAfterGoal ? now.scorer : null
+                  return <ScoreboardPreview presetId={aspectRatio} {...reelData.scoreboard} visible homeScore={now.home} awayScore={now.away}
+                    clockOrPeriod={selectedClip.minuteMarker || undefined} scorerName={scorer?.scorerName} scorerSide={scorer?.side} />
+                })()}
                 {outro.sponsorLogoUrls[0] && selectedClip?.url && isNormalClip && !overlayHidden && (
                   <div className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center justify-center rounded-md bg-black/45 px-1.5 py-1">
                     <img src={outro.sponsorLogoUrls[0]} alt="Sponsor" className="h-10 max-w-[110px] object-contain" />

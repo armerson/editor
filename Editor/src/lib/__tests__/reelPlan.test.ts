@@ -33,3 +33,17 @@ describe("buildReelPlan", () => {
     expect(clipAtReelTime(plan, 8)?.clip.id).toBe("b")
   })
 })
+
+import { scoreAt } from "../score"
+describe("scoreAt", () => {
+  const goals = [
+    { id: "1", clipId: "a", timeInClip: 5, side: "home" as const, scorerName: "Sam" },
+    { id: "2", clipId: "b", timeInClip: 3, side: "away" as const, scorerName: "Jo" },
+  ]
+  const sb = { homeTeamName: "H", awayTeamName: "A", homeScore: 0, awayScore: 0 }
+  it("counts earlier clips and goals so far, with the scorer for 5 s", () => {
+    expect(scoreAt({ scoreboard: sb, goals, order: ["a", "b"], clipId: "b", timeInClip: 2 })).toMatchObject({ home: 1, away: 0, scorer: null })
+    expect(scoreAt({ scoreboard: sb, goals, order: ["a", "b"], clipId: "b", timeInClip: 4 }).scorer?.scorerName).toBe("Jo")
+    expect(scoreAt({ scoreboard: sb, goals, order: ["a", "b"], clipId: "a", timeInClip: 11 }).scorer).toBeNull()
+  })
+})

@@ -1,20 +1,20 @@
-import type { Dispatch, SetStateAction } from "react"
-import type { IntroData, OutroData } from "../types"
-import { OutroCard } from "./OutroCard"
+import type { Dispatch, ReactNode, SetStateAction } from "react"
+import type { OutroData } from "../types"
 import { Field, NumberInput, Panel, Toggle } from "./ui"
 import { inputClass } from "./uiClasses"
 
 type Props = {
   outro: OutroData
   setOutro: Dispatch<SetStateAction<OutroData>>
-  intro: IntroData
+  /** The outro as the video draws it. */
+  preview: ReactNode
   /** Final score worked out from the goals, e.g. "2 – 1". */
   computedScore: string
   onPickSponsor: (index: number) => void
   onRemoveSponsor: (index: number) => void
 }
 
-export function OutroPanel({ outro, setOutro, intro, computedScore, onPickSponsor, onRemoveSponsor }: Props) {
+export function OutroPanel({ outro, setOutro, preview, computedScore, onPickSponsor, onRemoveSponsor }: Props) {
   const norm = (v: string) => v.replace(/\s/g, "").replace(/[–—]/g, "-")
   const scoreDiffers = computedScore !== "" && outro.finalScore.trim() !== "" && norm(outro.finalScore) !== norm(computedScore)
   return (
@@ -62,7 +62,7 @@ export function OutroPanel({ outro, setOutro, intro, computedScore, onPickSponso
         </div>
         <div className="overflow-hidden rounded-lg border border-neutral-700">
           <p className="mb-1 px-2 pt-2 text-[9px] text-neutral-500">Outro preview</p>
-          <OutroCard outro={{ ...outro, finalScore: outro.finalScore.trim() || computedScore }} intro={intro} />
+          <div className="relative aspect-video w-full bg-black">{preview}</div>
         </div>
       </div>
     </Panel>

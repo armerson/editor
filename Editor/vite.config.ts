@@ -7,7 +7,7 @@ export default defineConfig({
   resolve: {
     // The device renderer imports the composition from ../Renderer/src: use
     // this app's single copy of React and Remotion for it too.
-    dedupe: ['react', 'react-dom', 'remotion', '@remotion/media'],
+    dedupe: ['react', 'react-dom', 'remotion', '@remotion/media', '@remotion/player'],
   },
   server: { fs: { allow: ['..'] } },
 })

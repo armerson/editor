@@ -16,6 +16,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@mediabunny/aac-encoder": "1.66.0",
     "@remotion/media": "4.0.544",
+    "@remotion/player": "4.0.544",
     "@remotion/web-renderer": "4.0.544",
     "@tailwindcss/vite": "^4.2.1",
     "firebase": "^12.10.0",
