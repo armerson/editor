@@ -1,0 +1,192 @@
+// Turning the editor's state into the saved / rendered project JSON, and back.
+import type { ProjectJson } from "../../../Renderer/src/data/projectAdapter"
+import type { AspectRatioPreset, Clip, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "../types"
+
+export const DEFAULT_INTRO: IntroData = {
+  teamName: "",
+  opponent: "",
+  matchDate: "",
+  ageGroup: "",
+  competition: "",
+  homeBadgeUrl: "",
+  awayBadgeUrl: "",
+  durationSeconds: 3,
+}
+
+export const DEFAULT_OUTRO: OutroData = {
+  enabled: true,
+  finalScore: "",
+  sponsorLogoUrls: [],
+  durationSeconds: 5,
+}
+
+export type MusicState = {
+  track: { name: string; url: string } | null
+  volume: number
+  startInReel: number
+  startInTrack: number
+  endInReel: number | ""
+  fadeOutDuration: number
+  clipAudioOn: boolean
+}
+
+export type EditorState = {
+  projectTitle: string
+  aspectRatio: AspectRatioPreset
+  clips: Clip[]
+  intro: IntroData
+  introEnabled: boolean
+  outro: OutroData
+  scoreboard: ScoreboardData
+  goals: GoalEvent[]
+  music: MusicState
+  /** Goal replays in slow motion (true) or at normal speed. */
+  replaySlowMotion: boolean
+}
+
+/**
+ * If `url` is a proxy-wrapped URL (e.g. http://localhost:3000/proxy?src=<encoded>),
+ * return the direct underlying URL so render payloads never depend on the proxy.
+ */
+export function unwrapProxyUrl(url: string): string {
+  if (!url) return url
+  try {
+    const u = new URL(url)
+    if (u.pathname === "/proxy") {
+      const src = u.searchParams.get("src")
+      if (src) return decodeURIComponent(src)
+    }
+  } catch {
+    // Not a valid URL
+  }
+  return url
+}
+
+/** Addresses that survive a reload: uploaded (http/https) or embedded (data:). */
+export const isLasting = (url: string | undefined | null): url is string =>
+  !!url && (url.startsWith("http") || url.startsWith("data:"))
+
+const lasting = (url: string) => (url.startsWith("http") ? unwrapProxyUrl(url) : url)
+
+/** The uploaded address of a clip, if it has one. */
+export const remoteOf = (c: Pick<Clip, "url" | "remoteUrl">): string | undefined =>
+  c.remoteUrl ?? (c.url.startsWith("http") ? c.url : undefined)
+
+/** The project as saved and as sent to the render server (no session-only blob: addresses). */
+export function buildProjectSnapshot(s: EditorState): ProjectData {
+  return {
+    version: 1,
+    projectTitle: s.projectTitle,
+    presetId: s.aspectRatio,
+    clips: s.clips.map((c) => ({
+      id: c.id,
+      name: c.name,
+      duration: c.duration,
+      trimStart: c.trimStart,
+      trimEnd: c.trimEnd,
+      showScoreboard: c.showScoreboard,
+      minuteMarker: c.minuteMarker,
+      showScorerAfterGoal: c.showScorerAfterGoal,
+      role: c.role ?? "normal",
+      muteAudio: c.muteAudio ?? false,
+      ...(remoteOf(c) ? { src: unwrapProxyUrl(remoteOf(c)!) } : {}),
+      // Thumbnails are small data URLs, needed in the clip list after a restore.
+      ...(c.thumbnail ? { thumbnail: c.thumbnail } : {}),
+    })),
+    intro: {
+      ...s.intro,
+      homeBadgeUrl: isLasting(s.intro.homeBadgeUrl) ? lasting(s.intro.homeBadgeUrl) : "",
+      awayBadgeUrl: isLasting(s.intro.awayBadgeUrl) ? lasting(s.intro.awayBadgeUrl) : "",
+      // durationSeconds: 0 tells the renderer to skip the intro card.
+      durationSeconds: s.introEnabled ? s.intro.durationSeconds : 0,
+    },
+    outro: {
+      ...s.outro,
+      finalScore: outroScore(s),
+      sponsorLogoUrls: s.outro.sponsorLogoUrls.filter(isLasting).map(lasting),
+      durationSeconds: s.outro.enabled ? s.outro.durationSeconds : 0,
+    },
+    scoreboard: { ...s.scoreboard },
+    goals: [...s.goals],
+    lowerThird: { defaultShowScoreboard: true, defaultShowScorerAfterGoal: true },
+    music: {
+      musicFileName: s.music.track?.name ?? "",
+      musicVolume: s.music.volume,
+      musicStartInReel: s.music.startInReel,
+      musicStartInTrack: s.music.startInTrack,
+      musicEndInReel: s.music.endInReel,
+      fadeOutDuration: s.music.fadeOutDuration,
+      clipAudioOn: s.music.clipAudioOn,
+      ...(s.music.track?.url?.startsWith("http") ? { musicUrl: unwrapProxyUrl(s.music.track.url) } : {}),
+    },
+    transitions: s.clips.map(() => ({ type: "cut", durationSeconds: 0 })),
+    replay: { slowMotion: s.replaySlowMotion },
+  }
+}
+
+/**
+ * The same project for rendering on this device: local files keep their blob:
+ * addresses (nothing is uploaded), uploaded ones their https: ones.
+ */
+export function buildDeviceProject(s: EditorState): ProjectJson {
+  const snap = buildProjectSnapshot(s)
+  const local = (url: string) => (url.startsWith("http") ? unwrapProxyUrl(url) : url)
+  const byId = new Map(s.clips.map((c) => [c.id, c.url]))
+  return {
+    ...snap,
+    clips: snap.clips.map((c) => {
+      const url = byId.get(c.id) ?? ""
+      return { ...c, src: url ? local(url) : undefined }
+    }),
+    intro: {
+      ...snap.intro,
+      homeBadgeUrl: s.intro.homeBadgeUrl ? local(s.intro.homeBadgeUrl) : "",
+      awayBadgeUrl: s.intro.awayBadgeUrl ? local(s.intro.awayBadgeUrl) : "",
+    },
+    outro: { ...snap.outro, sponsorLogoUrls: s.outro.sponsorLogoUrls.filter(Boolean).map(local) },
+    music: { ...snap.music, ...(s.music.track?.url ? { musicUrl: local(s.music.track.url) } : {}) },
+  } as unknown as ProjectJson
+}
+
+/** Parses saved project JSON; null when it isn't a project. */
+export function parseProject(raw: string | null): ProjectData | null {
+  if (!raw) return null
+  try {
+    const project = JSON.parse(raw) as ProjectData
+    return project?.version && Array.isArray(project.clips) ? project : null
+  } catch {
+    return null
+  }
+}
+
+/** A file name from the project title. */
+export function safeFileName(title: string, fallback = "highlight"): string {
+  return title.trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-") || fallback
+}
+
+/** "Home 2 - 1 Away" from the start score plus the recorded goals. */
+export function finalScore(scoreboard: ScoreboardData, goals: GoalEvent[]): { home: number; away: number } {
+  return {
+    home: scoreboard.homeScore + goals.filter((g) => g.side === "home").length,
+    away: scoreboard.awayScore + goals.filter((g) => g.side === "away").length,
+  }
+}
+
+/**
+ * The outro's score: what the user typed, or else the score from the marked
+ * goals (only when there are goals or both teams are named).
+ */
+export function outroScore(s: Pick<EditorState, "outro" | "scoreboard" | "goals">): string {
+  if (s.outro.finalScore.trim()) return s.outro.finalScore
+  const named = !!(s.scoreboard.homeTeamName.trim() && s.scoreboard.awayTeamName.trim())
+  if (!named && s.goals.length === 0) return ""
+  const { home, away } = finalScore(s.scoreboard, s.goals)
+  return `${home} – ${away}`
+}
+
+export function shareCaption(s: Pick<EditorState, "scoreboard" | "goals" | "projectTitle">): string {
+  const { home, away } = finalScore(s.scoreboard, s.goals)
+  return s.scoreboard.homeTeamName && s.scoreboard.awayTeamName
+    ? `${s.scoreboard.homeTeamName} ${home} - ${away} ${s.scoreboard.awayTeamName}`
+    : s.projectTitle
+}

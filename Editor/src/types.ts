@@ -39,13 +39,18 @@ export type GoalEvent = {
   timeInClip: number
   side: "home" | "away"
   scorerName: string
+  /** Show a replay of this goal after its clip (see Renderer/src/lib/replays.ts). */
+  replay?: boolean
 }
 
 /** Runtime clip — may have blob or http URL */
 export type Clip = {
   id: string
   name: string
+  /** What the editor plays: a local blob: address, or an uploaded https: one. */
   url: string
+  /** Uploaded copy for the render server, made only when "Render on server" is used. */
+  remoteUrl?: string
   thumbnail: string
   duration: number
   trimStart: number
@@ -102,6 +107,8 @@ export type ProjectData = {
     musicUrl?: string
   }
   transitions?: Array<{ type?: string; durationSeconds?: number }>
+  /** Goal replays: slow motion unless slowMotion is false. */
+  replay?: { slowMotion: boolean }
 }
 
 // ── Club profile ──────────────────────────────────────────────────────────────

@@ -1,0 +1,70 @@
+import type { Dispatch, SetStateAction } from "react"
+import type { IntroData, OutroData } from "../types"
+import { OutroCard } from "./OutroCard"
+import { Field, NumberInput, Panel, Toggle } from "./ui"
+import { inputClass } from "./uiClasses"
+
+type Props = {
+  outro: OutroData
+  setOutro: Dispatch<SetStateAction<OutroData>>
+  intro: IntroData
+  /** Final score worked out from the goals, e.g. "2 – 1". */
+  computedScore: string
+  onPickSponsor: (index: number) => void
+  onRemoveSponsor: (index: number) => void
+}
+
+export function OutroPanel({ outro, setOutro, intro, computedScore, onPickSponsor, onRemoveSponsor }: Props) {
+  const norm = (v: string) => v.replace(/\s/g, "").replace(/[–—]/g, "-")
+  const scoreDiffers = computedScore !== "" && outro.finalScore.trim() !== "" && norm(outro.finalScore) !== norm(computedScore)
+  return (
+    <Panel title="Outro" right={<Toggle on={outro.enabled} onChange={(enabled) => setOutro((v) => ({ ...v, enabled }))} label="Outro card" />}>
+      <div className={`space-y-3 ${outro.enabled ? "" : "opacity-60"}`}>
+        <Field label="Final score">
+          <input type="text" value={outro.finalScore} onChange={(e) => setOutro((p) => ({ ...p, finalScore: e.target.value }))}
+            placeholder={computedScore || "2 – 1"} className={inputClass} />
+        </Field>
+        {computedScore === "" ? null : outro.finalScore.trim() === "" ? (
+          <p className="text-[10px] text-neutral-500">Left blank, the outro shows {computedScore} from the goals you marked.</p>
+        ) : scoreDiffers ? (
+          <p className="text-[10px] text-amber-300">
+            The goals you marked make it {computedScore}.{" "}
+            <button type="button" className="underline" onClick={() => setOutro((p) => ({ ...p, finalScore: "" }))}>Use {computedScore}</button>
+          </p>
+        ) : null}
+        <Field label="Outro duration (s)">
+          <NumberInput value={outro.durationSeconds} min={2} max={20} onChange={(v) => setOutro((p) => ({ ...p, durationSeconds: v }))} />
+        </Field>
+        <div>
+          <span className="mb-2 block text-[10px] font-medium text-neutral-400">Sponsors (up to 8)</span>
+          <div className="grid grid-cols-2 gap-2">
+            {Array.from({ length: 8 }).map((_, i) => {
+              const url = outro.sponsorLogoUrls[i]
+              return (
+                <div key={i} className="flex items-center gap-2 rounded-lg border border-neutral-700 bg-neutral-800 p-1.5">
+                  {url ? (
+                    <>
+                      <img src={url} alt={`Sponsor ${i + 1}`} className="h-8 w-12 rounded object-contain" />
+                      <div className="flex flex-col gap-0.5">
+                        <button type="button" onClick={() => onPickSponsor(i)} className="text-[9px] text-neutral-400 hover:text-white">Change</button>
+                        <button type="button" onClick={() => onRemoveSponsor(i)} className="text-[9px] text-neutral-500 hover:text-red-400">Remove</button>
+                      </div>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => onPickSponsor(Math.min(i, outro.sponsorLogoUrls.length))}
+                      className="flex w-full items-center justify-center gap-1 py-1 text-[10px] text-neutral-500 hover:text-neutral-300">+ Logo {i + 1}</button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <p className="mt-1.5 text-[10px] text-neutral-500">Logo 1 also shows in the corner during the clips.</p>
+        </div>
+        <div className="overflow-hidden rounded-lg border border-neutral-700">
+          <p className="mb-1 px-2 pt-2 text-[9px] text-neutral-500">Outro preview</p>
+          <OutroCard outro={{ ...outro, finalScore: outro.finalScore.trim() || computedScore }} intro={intro} />
+        </div>
+      </div>
+    </Panel>
+  )
+}

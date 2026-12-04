@@ -44,6 +44,8 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
   clipAudioOn = false,
   muteAudio = false,
   mediaMode = 'server',
+  playbackRate = 1,
+  replayOf,
 }) => {
   const frame = useCurrentFrame();
   const trimBeforeFrames = Math.round(trimStart * fps);
@@ -102,7 +104,9 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
           objectFit="cover"
           style={{ width: '100%', height: '100%' }}
           muted={isMuted}
+          playbackRate={playbackRate}
         />
+        {replayOf && <ReplayBadge />}
       </AbsoluteFill>
     );
   }
@@ -116,7 +120,30 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
         muted={isMuted}
         delayRenderTimeoutInMilliseconds={OFFTHREAD_VIDEO_TIMEOUT_MS}
+        playbackRate={playbackRate}
       />
+      {replayOf && <ReplayBadge />}
     </AbsoluteFill>
   );
 };
+
+/** "REPLAY" label on goal replays (same look as the editor preview). */
+const ReplayBadge: React.FC = () => (
+  <div
+    style={{
+      position: 'absolute',
+      top: '4%',
+      right: '3%',
+      padding: '0.4em 0.9em',
+      borderRadius: 6,
+      background: 'rgba(234,179,8,0.92)',
+      color: '#000',
+      fontFamily: 'system-ui, sans-serif',
+      fontWeight: 800,
+      fontSize: 28,
+      letterSpacing: 2,
+    }}
+  >
+    REPLAY
+  </div>
+);

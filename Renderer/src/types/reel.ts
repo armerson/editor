@@ -67,6 +67,10 @@ export type ClipData = {
   minuteMarker?: string;
   /** Whether to show the scorer callout overlay after goals that occur in this clip (defaults to true if undefined). */
   showScorerAfterGoal?: boolean;
+  /** Playback speed: 0.5 for slow motion. The clip's reel length is trim / rate. */
+  playbackRate?: number;
+  /** Set on goal replay segments: the id of the clip being replayed (see lib/replays.ts). */
+  replayOf?: string;
 };
 
 export type GoalSide = 'home' | 'away';
@@ -80,6 +84,8 @@ export type GoalEvent = {
   timeInClip: number;
   side: GoalSide;
   scorerName?: string;
+  /** Show a replay of this goal after its clip. */
+  replay?: boolean;
 };
 
 /** Global music track played across the whole reel */
@@ -159,6 +165,8 @@ export type HighlightReelData = {
   scoreboard?: ScoreboardOverlayData;
   /** Optional lower-thirds overlay config */
   lowerThirds?: LowerThirdsOverlayData;
+  /** Goal replay settings (slow motion by default). */
+  replay?: { slowMotion?: boolean };
   /** Optional FPS override (default 30) */
   fps?: number;
 };

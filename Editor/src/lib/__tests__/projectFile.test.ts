@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest"
+import { buildDeviceProject, buildProjectSnapshot, DEFAULT_INTRO, DEFAULT_OUTRO, parseProject, safeFileName, shareCaption, type EditorState } from "../projectFile"
+
+const state = (over: Partial<EditorState> = {}): EditorState => ({
+  projectTitle: "Cup Final!",
+  aspectRatio: "landscape",
+  clips: [{ id: "c1", name: "a.mp4", url: "blob:x/1", thumbnail: "", duration: 10, trimStart: 1, trimEnd: 5, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true }],
+  intro: { ...DEFAULT_INTRO, homeBadgeUrl: "data:image/png;base64,AA", awayBadgeUrl: "blob:x/b" },
+  introEnabled: true,
+  outro: { ...DEFAULT_OUTRO, sponsorLogoUrls: ["blob:x/s", "https://cdn/s.png"] },
+  scoreboard: { homeTeamName: "Home", awayTeamName: "Away", homeScore: 0, awayScore: 0 },
+  goals: [{ id: "g", clipId: "c1", timeInClip: 3, side: "home", scorerName: "Sam" }],
+  music: { track: null, volume: 0.7, startInReel: 0, startInTrack: 0, endInReel: "", fadeOutDuration: 1, clipAudioOn: true },
+  replaySlowMotion: true,
+  ...over,
+})
+
+describe("project file", () => {
+  it("saves only addresses that survive a reload", () => {
+    const snap = buildProjectSnapshot(state())
+    expect(snap.clips[0].src).toBeUndefined()
+    expect(snap.intro.homeBadgeUrl).toMatch(/^data:/)
+    expect(snap.intro.awayBadgeUrl).toBe("")
+    expect(snap.outro?.sponsorLogoUrls).toEqual(["https://cdn/s.png"])
+  })
+
+  it("keeps local files for rendering on the device", () => {
+    const p = buildDeviceProject(state()) as { clips: { src?: string }[]; intro: { awayBadgeUrl: string } }
+    expect(p.clips[0].src).toBe("blob:x/1")
+    expect(p.intro.awayBadgeUrl).toBe("blob:x/b")
+  })
+
+  it("marks a disabled intro and outro with zero duration", () => {
+    const snap = buildProjectSnapshot(state({ introEnabled: false, outro: { ...DEFAULT_OUTRO, enabled: false } }))
+    expect(snap.intro.durationSeconds).toBe(0)
+    expect(snap.outro?.durationSeconds).toBe(0)
+  })
+
+  it("round-trips through parseProject and rejects junk", () => {
+    expect(parseProject(JSON.stringify(buildProjectSnapshot(state())))?.projectTitle).toBe("Cup Final!")
+    expect(parseProject("{}")).toBeNull()
+    expect(parseProject("not json")).toBeNull()
+  })
+
+  it("names files and captions from the match", () => {
+    expect(safeFileName("Cup Final!")).toBe("Cup-Final")
+    expect(shareCaption(state())).toBe("Home 1 - 0 Away")
+  })
+})
+
+describe("uploads and replays", () => {
+  it("sends the uploaded copy to the server but keeps the local file for the device", () => {
+    const s = state()
+    s.clips[0] = { ...s.clips[0], remoteUrl: "https://store/c1.mp4" }
+    expect(buildProjectSnapshot(s).clips[0].src).toBe("https://store/c1.mp4")
+    expect((buildDeviceProject(s) as { clips: { src?: string }[] }).clips[0].src).toBe("blob:x/1")
+  })
+
+  it("saves the replay setting", () => {
+    expect(buildProjectSnapshot(state({ replaySlowMotion: false })).replay).toEqual({ slowMotion: false })
+  })
+})

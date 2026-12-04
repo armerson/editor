@@ -372,7 +372,7 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
         const from = clipStartFrames[index];
         return (
           <Sequence
-            key={clip.name ?? index}
+            key={clip.id ?? `${clip.name ?? "clip"}-${index}`}
             from={from}
             durationInFrames={durationFrames}
             name={clip.name ?? `Clip ${index + 1}`}
@@ -386,6 +386,8 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
               clipAudioOn={props.music?.clipAudioOn ?? false}
               muteAudio={clip.muteAudio ?? false}
               mediaMode={props.mediaMode}
+              playbackRate={clip.playbackRate}
+              replayOf={clip.replayOf}
             />
           </Sequence>
         );

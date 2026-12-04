@@ -43,7 +43,7 @@ renderer is not removed until local rendering has been proven.
    720p and 1080p; progress, cancel, clear errors; no upload needed.
    Benchmark a realistic 2–3 minute reel (10–20 clips) on a laptop and a
    phone. Keep "Render on server" as a fallback button.
-3. **Highlights workflow.** Split `App.tsx` (project state, persistence,
+3. **Highlights workflow** *(done; see section 2b)*. Split `App.tsx` (project state, persistence,
    timeline, preview, render) without changing behaviour; then batch import,
    auto-trim around marked goals, quick score corrections, goal replays and
    optional slow motion, scoreboard styles, saved club branding, landscape /
@@ -91,6 +91,45 @@ renderer is not removed until local rendering has been proven.
 - Still to do: measure on a phone; decide when the server renderer can be
   retired (not before local rendering is proven on club devices).
 
+## 2b. Phase 3 results
+
+- **`App.tsx` split** (1,935 → ~950 lines, most of it the preview player and layout). Pure logic moved to tested modules:
+  `lib/reelPlan.ts` (play order, start times, reel time → clip),
+  `lib/projectFile.ts` (save/render JSON, final score, captions),
+  `lib/media.ts` (thumbnails, natural sort, image shrinking), `lib/settings.ts`.
+  Panels are components: `GoalDialog`, `GoalClipsPanel`, `ClipList`,
+  `ClipSettingsPanel`, `MatchPanel`, `OutroPanel`, `MusicPanel`, `ui`.
+  The preview player (two video elements) stays in `App.tsx`.
+- **Preview fixed**: a leftover debug "crop" box (red/green borders, fixed
+  200×300 window) wrapped the preview and unmounted the main video during
+  reel playback. Removed with `CropOverlay`/`VideoWithCrop`; the preview now
+  fills the frame (`object-fit: cover`) exactly as the renderer does.
+- **Batch import**: pick or drag-and-drop many files; they're added in natural
+  name order (`clip 2` before `clip 10`), three at a time, with progress.
+- **Local-first footage**: clips are kept in the browser (IndexedDB) and are
+  no longer uploaded when added. They upload only if "Render on server" is
+  chosen. Badges and sponsor logos are shrunk and stored in the project as
+  data URLs, so saved club branding keeps them without any upload.
+- **Goals**: G no longer types "g" into the scorer box; recent scorers are
+  one tap; marking a goal trims the clip to a configurable window (default
+  6 s before, 3 s after, covering every goal in the clip); "Trim all clips
+  around goals" does the whole reel. A goals list shows every goal in order
+  with the running score, a team switch (⇄), scorer edit and delete.
+- **Score corrections**: the outro's final score now defaults to the score
+  from the goals (typed scores still win, with a warning and a one-tap fix
+  when they disagree). Scoreboard "start score" is labelled as such.
+- **Replays**: each goal can have a replay after its clip (slow motion by
+  default, 3 s before to 1.5 s after the goal). One shared function,
+  `Renderer/src/lib/replays.ts`, builds them for the preview, the device
+  render and the server render, so all three match. Replays show a REPLAY
+  badge, are muted and never change the score.
+- **Recovery**: autosave every 2 s and when the page is hidden; restoring
+  replays clips from the device copy, so a reload keeps the footage.
+- Club-neutral defaults (no Ambassadors name pre-filled). Storage keys are
+  unchanged, so QuickCut 1 projects and drafts still load.
+- Not done in this phase: scoreboard styles (one style for now) and a
+  measured five-minute run-through by a coach.
+
 ## 3. Principles
 
 Standalone and club-neutral; speed over feature count; local-first processing
@@ -102,6 +141,6 @@ and music licences; no generic video editor; no new infrastructure.
 
 ```
 cd Renderer && npm test && npx tsc --noEmit
-cd Editor && npx eslint . && npm run build
+cd Editor && npm test && npx eslint . && npm run build
 cd Editor/server && npm test && npm run build
 ```

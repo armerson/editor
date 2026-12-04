@@ -86,7 +86,9 @@ export function AuthProvider({
 
   // Refresh on mount to get up-to-date render counts from the server
   useEffect(() => {
-    refreshUser()
+    // refreshUser only sets state after the network request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refreshUser()
   }, [refreshUser])
 
   const incrementRendersUsed = useCallback(() => {

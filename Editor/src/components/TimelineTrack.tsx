@@ -12,7 +12,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { useMemo, useRef, useState } from "react"
+import { Fragment, useMemo, useRef, useState } from "react"
 import type { Clip, ClipRole, GoalEvent } from "../types"
 
 function formatTime(seconds: number): string {
@@ -325,6 +325,12 @@ type Props = {
   /** If provided, clicking the timeline background at a time position opens the
    *  goal dialog at that reel position. */
   onAddGoalAtReelTime?: (reelTimeSec: number) => void
+  /** Reel start time of each clip (from lib/reelPlan), so markers match playback. */
+  clipStarts?: Map<string, number>
+  /** Seconds of goal replays shown after each clip. */
+  replaySecondsByClip?: Map<string, number>
+  /** Whole reel length including replays. */
+  totalDuration?: number
 }
 
 const MIN_PX_PER_SEC = 20
@@ -348,6 +354,9 @@ export function TimelineTrack({
   onReorder,
   onTrimClip,
   onAddGoalAtReelTime,
+  clipStarts,
+  replaySecondsByClip,
+  totalDuration,
 }: Props) {
   const [pxPerSec, setPxPerSec] = useState(DEFAULT_PX_PER_SEC)
 
@@ -377,10 +386,16 @@ export function TimelineTrack({
     (s, c) => s + Math.max(0, c.trimEnd - c.trimStart),
     0
   )
-  const totalReelDuration = introDuration + clipsTrimmedDuration + outroDuration
+  const totalReelDuration = totalDuration ?? introDuration + clipsTrimmedDuration + outroDuration
   const timelineWidthPx = Math.max(totalReelDuration * pxPerSec, 320)
 
-  const goalMarkers = buildGoalMarkers(goals, clips, introDuration)
+  const goalMarkers = clipStarts
+    ? goals.flatMap((g) => {
+        const start = clipStarts.get(g.clipId)
+        const clip = clips.find((c) => c.id === g.clipId)
+        return start == null || !clip ? [] : [{ ...g, reelTimeSec: start + (g.timeInClip - clip.trimStart) }]
+      })
+    : buildGoalMarkers(goals, clips, introDuration)
 
   // Time ruler ticks
   const step = totalReelDuration <= 15 ? 2 : totalReelDuration <= 45 ? 5 : 10
@@ -547,9 +562,10 @@ export function TimelineTrack({
                       ? Math.max(56, (trimmedDuration / totalReelDuration) * timelineWidthPx)
                       : 80
                   const hasGoals = goals.some((g) => g.clipId === clip.id)
+                  const replaySeconds = replaySecondsByClip?.get(clip.id) ?? 0
                   return (
+                    <Fragment key={clip.id}>
                     <ClipCell
-                      key={clip.id}
                       clip={clip}
                       isSelected={selectedClipId === clip.id}
                       hasGoals={hasGoals}
@@ -559,6 +575,14 @@ export function TimelineTrack({
                       onSelect={onSelectClip}
                       onTrim={onTrimClip}
                     />
+                    {replaySeconds > 0 && (
+                      <div title={`Goal replay · ${replaySeconds.toFixed(1)}s`}
+                        className="flex shrink-0 items-center justify-center rounded-lg border border-yellow-700/60 bg-yellow-500/10 text-[9px] font-bold tracking-wide text-yellow-400"
+                        style={{ width: Math.max(28, (replaySeconds / totalReelDuration) * timelineWidthPx) }}>
+                        ↺
+                      </div>
+                    )}
+                    </Fragment>
                   )
                 })}
               </div>

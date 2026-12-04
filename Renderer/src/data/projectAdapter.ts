@@ -15,6 +15,7 @@ import type {
   GoalEvent,
   GoalSide,
 } from "../types/reel"
+import { replayRate, withReplays } from "../lib/replays"
 
 /** Project JSON clip shape (editor export) */
 export type ProjectClip = {
@@ -98,6 +99,8 @@ export type ProjectJson = {
   music?: ProjectMusic
   lowerThird?: Record<string, unknown>
   goals?: unknown[]
+  /** Goal replays: slow motion unless slowMotion is false. */
+  replay?: { slowMotion?: boolean }
   transitions?: unknown[]
   [key: string]: unknown
 }
@@ -135,6 +138,7 @@ function parseGoals(goals: unknown[] | undefined): GoalEvent[] {
       timeInClip: pg.timeInClip,
       side: pg.side,
       scorerName: typeof pg.scorerName === "string" ? pg.scorerName : undefined,
+      ...(pg.replay === true ? { replay: true } : {}),
     })
   }
 
@@ -324,6 +328,12 @@ export function projectJsonToHighlightReelData(
     : undefined
 
   const goals = parseGoals(project.goals)
+  const replay = { slowMotion: project.replay?.slowMotion !== false }
+  const rate = replayRate(replay)
+  // Replay segments get an explicit reel length (slow motion stretches them).
+  const reelClips: ClipData[] = withReplays(clips, goals, replay).map((c) =>
+    c.replayOf ? { ...c, durationSeconds: ((c.trimEnd ?? 0) - (c.trimStart ?? 0)) / rate } : c,
+  )
 
   let outro: OutroCardData | undefined
   const po = project.outro
@@ -340,8 +350,9 @@ export function projectJsonToHighlightReelData(
   return {
     intro,
     outro,
-    clips,
+    clips: reelClips,
     goals,
+    replay,
     music,
     scoreboard,
     lowerThirds,
