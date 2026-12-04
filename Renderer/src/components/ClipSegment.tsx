@@ -18,6 +18,8 @@ const TRANSITION_FRAMES = 15; // 0.5 s at 30 fps
  * before the specific frame can be extracted.
  */
 const OFFTHREAD_VIDEO_TIMEOUT_MS = 90_000
+/** Same headroom when rendering on the user's device (phones, large Veo files). */
+const BROWSER_MEDIA_TIMEOUT_MS = 120_000
 
 type ClipSegmentProps = ClipData & {
   /** FPS for frame-based trim */
@@ -105,6 +107,9 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
           style={{ width: '100%', height: '100%' }}
           muted={isMuted}
           playbackRate={playbackRate}
+          // Phones can take a long time to open a large camera file.
+          delayRenderTimeoutInMilliseconds={BROWSER_MEDIA_TIMEOUT_MS}
+          delayRenderRetries={2}
         />
         {replayOf && <ReplayBadge />}
       </AbsoluteFill>

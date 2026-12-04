@@ -13,6 +13,9 @@ type Props = {
   disabledReason?: string
   fileName: string
   caption?: string
+  /** Called before rendering so the page can free its preview videos (phones have few decoders). */
+  onBeforeRender?: () => void
+  onAfterRender?: () => void
 }
 
 type State =
@@ -21,10 +24,18 @@ type State =
   | { status: "done"; url: string; blob: Blob; seconds: number; renderSeconds: number }
   | { status: "error"; message: string }
 
+function friendlyError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err)
+  if (/delayRender|timeout|Extracting frame/i.test(raw)) {
+    return "This device took too long to read one of the clips (large camera files are slow on phones). Close other apps and tabs, try 720p, or trim the clips shorter."
+  }
+  return raw.length > 300 ? raw.slice(0, 300) + "…" : raw || "The video couldn't be made on this device."
+}
+
 // The renderer is loaded only when someone makes a video (it's large).
 const loadRenderer = () => import("../localRender/renderLocal")
 
-export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReason, fileName, caption }: Props) {
+export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReason, fileName, caption, onBeforeRender, onAfterRender }: Props) {
   const [quality, setQuality] = useState<LocalQuality>("720p")
   const [support, setSupport] = useState<LocalSupport | null>(null)
   const [state, setState] = useState<State>({ status: "idle" })
@@ -55,6 +66,7 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
     const startedAt = Date.now()
     setNow(startedAt)
     setState({ status: "rendering", progress: { stage: "preparing", progress: 0, framesDone: 0, totalFrames: 0 }, startedAt })
+    onBeforeRender?.()
     try {
       const { renderReelOnDevice } = await loadRenderer()
       const result = await renderReelOnDevice(getProject(), {
@@ -65,9 +77,10 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
       setState({ status: "done", url: URL.createObjectURL(result.blob), blob: result.blob, seconds: result.durationInFrames / result.fps, renderSeconds: result.renderMs / 1000 })
     } catch (err) {
       if (controller.signal.aborted) { setState({ status: "idle" }); return }
-      setState({ status: "error", message: err instanceof Error ? err.message : "The video couldn't be made on this device." })
+      setState({ status: "error", message: friendlyError(err) })
     } finally {
       abort.current = null
+      onAfterRender?.()
     }
   }
 

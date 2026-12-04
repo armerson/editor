@@ -226,6 +226,7 @@ const MusicTrack: React.FC<{
       src={music!.src!}
       volume={volume}
       loop={music!.loop ?? false}
+      {...(mediaMode === 'browser' ? { delayRenderTimeoutInMilliseconds: 120_000, delayRenderRetries: 2 } : {})}
       trimBefore={
         music!.trimStart != null ? Math.round(music!.trimStart * fps) : undefined
       }

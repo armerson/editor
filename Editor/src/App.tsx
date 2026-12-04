@@ -932,7 +932,13 @@ export default function App() {
             <div ref={devicePanelRef} className="mx-auto mt-4 w-full max-w-2xl">
               <DeviceRenderPanel getProject={() => buildDeviceProject(editorState)} presetId={aspectRatio}
                 disabled={deviceValidationErrors.length > 0} disabledReason={deviceValidationErrors.join(" · ")}
-                fileName={fileName} caption={shareCaption(editorState)} />
+                fileName={fileName} caption={shareCaption(editorState)}
+                onBeforeRender={() => {
+                  // Free the preview's video decoders for the video maker.
+                  stopAndSelect({ clipId: settingsClip?.id ?? null })
+                  for (const v of [primaryRef.current, bufferRef.current]) if (v) { v.pause(); v.removeAttribute("src"); v.load() }
+                }}
+                onAfterRender={() => { if (selectedClip) loadInto(primaryRef.current, selectedClip) }} />
             </div>
 
             {/* Server render: fallback for devices that can't make the video */}
