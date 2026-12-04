@@ -15,6 +15,15 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    /* The device renderer and preview import ../Renderer/src. Resolve its
+       packages from this app so the build works when only Editor/ is
+       installed (as on Vercel). */
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "remotion": ["./node_modules/remotion"],
+      "@remotion/media": ["./node_modules/@remotion/media"]
+    },
 
     /* Linting */
     "strict": true,
