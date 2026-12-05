@@ -133,7 +133,7 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
   }
 
   return (
-    <div ref={box} className="absolute inset-0 z-10 touch-none" style={{ cursor: tool === "select" ? "pointer" : "crosshair" }}
+    <div ref={box} className="absolute inset-0 z-10 touch-none select-none [-webkit-touch-callout:none]" style={{ cursor: tool === "select" ? "pointer" : "crosshair" }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {draft && <DrawingLayer drawings={[draft]} />}
       {tracing && !fingerDown && (

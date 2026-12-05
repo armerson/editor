@@ -173,14 +173,19 @@ export const Player = forwardRef<PlayerApi, Props>(function Player({ src, marker
 
   return (
     <div>
-      <div ref={frame} className="relative w-full overflow-hidden rounded-xl border border-neutral-800 bg-black [&:fullscreen]:rounded-none [&:fullscreen]:border-0">
+      <div ref={frame} className="relative w-full select-none overflow-hidden rounded-xl [-webkit-touch-callout:none] border border-neutral-800 bg-black [&:fullscreen]:rounded-none [&:fullscreen]:border-0">
         <div ref={box} className="relative aspect-video w-full overflow-hidden"
           style={{ touchAction: isZoomed(zoom) ? "none" : "pan-y" }}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <div className="absolute inset-0" style={zoomStyle(zoom)}>
           {src ? (
             <video ref={video} src={src} playsInline preload="auto" className="absolute inset-0 h-full w-full object-contain"
-              onLoadedMetadata={(e) => { setDuration(e.currentTarget.duration || 0); e.currentTarget.playbackRate = speed }}
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget
+                setDuration(v.duration || 0); v.playbackRate = speed
+                // iPhone Safari shows black until a paused video seeks: show the first frame.
+                if (v.currentTime === 0) v.currentTime = 0.001
+              }}
               onTimeUpdate={(e) => { setTime(e.currentTarget.currentTime); onTime(e.currentTarget.currentTime, e.currentTarget.duration || 0) }}
               onSeeked={(e) => { setTime(e.currentTarget.currentTime); onTime(e.currentTarget.currentTime, e.currentTarget.duration || 0) }}
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
