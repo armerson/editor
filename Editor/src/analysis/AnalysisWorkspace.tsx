@@ -7,7 +7,7 @@ import { DrawingLayer } from "./DrawingLayer"
 import { DrawSurface, DrawToolbar, type Tool } from "./Telestrator"
 import {
   CATEGORY_COLOURS, DRAW_COLOURS, addCategory, createTag, crossedFreeze, filterTags, formatClock, matchSource, newProject, parseAnalysisProject, rateAt, removeCategory, setTagBound, visibleDrawings,
-  newPlaylist, drawingAt, hasKeyAt, removeKeyAt, setKeyAt, type AnalysisProject, type AnalysisSource, type Drawing, type Playlist, type Tag,
+  newPlaylist, drawingAt, hasKeyAt, removeKeyAt, resolveLinks, setKeyAt, traceKeyAt, type AnalysisProject, type AnalysisSource, type Drawing, type Playlist, type Tag,
 } from "./model"
 import { audioKey, deleteAnalysis, listAnalyses, loadAnalysis, loadAnalysisById, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
 import { ReviewPanel } from "./ReviewPanel"
@@ -307,7 +307,7 @@ export function AnalysisWorkspace({ active }: Props) {
   const undo = () => { const prev = past.at(-1); if (!prev) return; setFuture((f) => [project.drawings, ...f]); setPast((h) => h.slice(0, -1)); update((p) => ({ ...p, drawings: prev })); setDrawSelected(null) }
   const redo = () => { const next = future[0]; if (!next) return; setPast((h) => [...h, project.drawings]); setFuture((f) => f.slice(1)); update((p) => ({ ...p, drawings: next })) }
   // Drawings where they are at this moment (followed ones glide between their positions).
-  const shown = activeSourceId ? visibleDrawings(project.drawings, activeSourceId, time).map((d) => drawingAt(d, time)) : []
+  const shown = activeSourceId ? resolveLinks(visibleDrawings(project.drawings, activeSourceId, time).map((d) => drawingAt(d, time))) : []
   const selectedDrawing = project.drawings.find((d) => d.id === drawSelected) ?? null
   const openDrawing = (open: boolean) => { setDrawOpen(open); if (open) { player.current?.pause(); if (freezeTimer.current) { window.clearTimeout(freezeTimer.current); freezeTimer.current = null } } else setDrawSelected(null) }
   const changeDrawing = (d: Drawing, commit: boolean) => {
@@ -376,17 +376,23 @@ export function AnalysisWorkspace({ active }: Props) {
     if (!selectedDrawing) return
     setPast((h) => [...h.slice(-49), project.drawings]); setFuture([])
     setTool("select"); setTracing(true); player.current?.pause()
-    say("Hold your finger on the player; the clip plays slowly while you do")
+    say("Hold your finger just below the player; the clip plays slowly while you do. Slipped? Go back a little and trace that bit again.")
   }
-  /** Moves the traced drawing so its centre is under the finger at `t`. */
-  function traceTo(t: number, p: { x: number; y: number }) {
+  /**
+   * Moves the traced drawing so its centre is under the finger at `t`. While
+   * the finger stays down, older positions passed on the way are replaced, so
+   * a slip is fixed by going back a little and tracing that bit again.
+   */
+  function traceTo(t: number, p: { x: number; y: number }, continuing = true) {
     const id = drawSelected
     if (!id) return
+    const prev = continuing ? lastTraceKey.current : -1
     update((pr) => ({ ...pr, drawings: pr.drawings.map((d) => {
       if (d.id !== id) return d
       const here = drawingAt(d, t)
       const dx = p.x - here.points[0].x, dy = p.y - here.points[0].y
-      return setKeyAt(d, t, here.points.map((q) => ({ x: q.x + dx, y: q.y + dy })))
+      const pts = here.points.map((q) => ({ x: q.x + dx, y: q.y + dy }))
+      return prev >= 0 && prev < t ? traceKeyAt(d, prev, t, pts) : setKeyAt(d, t, pts)
     }) }))
     lastTraceKey.current = t
   }
@@ -395,7 +401,7 @@ export function AnalysisWorkspace({ active }: Props) {
     if (!v) return
     if (phase === "down") {
       finger.current = p
-      traceTo(v.currentTime, p)
+      traceTo(v.currentTime, p, false)
       v.playbackRate = traceSpeed
       void v.play().catch(() => {})
     } else if (phase === "move") finger.current = p
@@ -564,7 +570,7 @@ export function AnalysisWorkspace({ active }: Props) {
                   // A new ring (or spotlight, number, label) is selected straight away so "Auto-follow" shows.
                   if (d.kind === "circle" || d.kind === "spotlight" || d.kind === "number" || d.kind === "text") setDrawSelected(d.id)
                 }} onChange={changeDrawing}
-                tracing={tracing} onTrace={onTrace}
+                tracing={tracing} onTrace={onTrace} onMessage={say}
                 nextNumber={() => String(project.drawings.filter((d) => d.kind === "number" && d.sourceId === activeSourceId && d.start <= time + 0.01 && d.end >= time).length + 1)} />
             )}
           </>}

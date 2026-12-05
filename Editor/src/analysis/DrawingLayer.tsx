@@ -81,6 +81,22 @@ export function Shape({ d, time = 0 }: { d: Drawing; time?: number }) {
         </g>
       )
     }
+    case "link": {
+      // Joins two players: soft glow, solid line, white dashes running along
+      // it (driven by video time) and a dot on each player.
+      if (pts.length < 2) return null
+      const [a, b] = pts
+      const flow = (time * 60) % 1000
+      return (
+        <g>
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={c} strokeOpacity={0.35} strokeWidth={STROKE * 3} strokeLinecap="round" style={{ filter: "blur(4px)" }} />
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={c} strokeWidth={STROKE} strokeLinecap="round" style={{ filter: shadow }} />
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#fff" strokeOpacity={0.85} strokeWidth={2.5} strokeDasharray="14 18" strokeDashoffset={-flow} strokeLinecap="round" />
+          <circle cx={a.x} cy={a.y} r={9} fill={c} stroke="#fff" strokeWidth={3} />
+          <circle cx={b.x} cy={b.y} r={9} fill={c} stroke="#fff" strokeWidth={3} />
+        </g>
+      )
+    }
     case "spotlight": {
       if (pts.length < 2) return null
       const rx = Math.max(20, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y))
@@ -133,8 +149,10 @@ type Props = { drawings: Drawing[]; selectedId?: string | null; className?: stri
 
 /** All drawings for a moment, filling the box it's placed in. */
 export function DrawingLayer({ drawings, selectedId, className = "", time = 0 }: Props) {
-  // Spotlights first so other drawings sit on top of the dimming.
-  const ordered = [...drawings].sort((a, b) => Number(b.kind === "spotlight") - Number(a.kind === "spotlight"))
+  // Spotlights first so other drawings sit on top of the dimming, then links
+  // so the player rings sit on top of the lines joining them.
+  const layer = (d: Drawing) => (d.kind === "spotlight" ? 0 : d.kind === "link" ? 1 : 2)
+  const ordered = [...drawings].sort((a, b) => layer(a) - layer(b))
   const sel = drawings.find((d) => d.id === selectedId)
   return (
     <svg viewBox={`0 0 ${FRAME_W} ${FRAME_H}`} preserveAspectRatio="none" className={`pointer-events-none absolute inset-0 h-full w-full ${className}`} aria-hidden data-drawing-layer>

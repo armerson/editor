@@ -2,7 +2,7 @@
 // collapsible toolbar (DrawToolbar). State lives in the workspace.
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { DrawingLayer } from "./DrawingLayer"
-import { DRAW_COLOURS, hitDrawing, moveDrawing, newDrawing, type Drawing, type DrawingKind, type Point } from "./model"
+import { DRAW_COLOURS, LINKABLE, hitDrawing, moveDrawing, newDrawing, newLink, type Drawing, type DrawingKind, type Point } from "./model"
 
 export type Tool = DrawingKind | "select"
 
@@ -12,6 +12,7 @@ const TOOLS: { id: Tool; label: string; icon: string; hint: string }[] = [
   { id: "dashed", label: "Run", icon: "⇢", hint: "Dashed movement arrow: drag from start to end" },
   { id: "curve", label: "Curve", icon: "⤻", hint: "Drag from start to end; select it to bend it" },
   { id: "circle", label: "Player", icon: "◯", hint: "Drag from the player outwards" },
+  { id: "link", label: "Link", icon: "⟷", hint: "Drag from one marked player to another: the line follows them both" },
   { id: "spotlight", label: "Spotlight", icon: "🔦", hint: "Drag from the player outwards: everything else dims" },
   { id: "line", label: "Line", icon: "━", hint: "Defensive line: drag across" },
   { id: "zone", label: "Zone", icon: "▭", hint: "Drag a box to shade a space" },
@@ -37,10 +38,12 @@ type SurfaceProps = {
   /** Trace mode: the finger drives the selected drawing while the video plays slowly. */
   tracing?: boolean
   onTrace?: (phase: "down" | "move" | "up", p: Point) => void
+  /** Short help when a gesture couldn't do anything. */
+  onMessage?: (text: string) => void
 }
 
 /** Captures drawing gestures over the video (only while drawing is on). */
-export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, onSelect, onAdd, onChange, nextNumber, tracing, onTrace }: SurfaceProps) {
+export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, onSelect, onAdd, onChange, nextNumber, tracing, onTrace, onMessage }: SurfaceProps) {
   const box = useRef<HTMLDivElement | null>(null)
   const [draft, setDraft] = useState<Drawing | null>(null)
   const drag = useRef<{ start: Point; original: Drawing; handle?: boolean } | null>(null)
@@ -73,7 +76,8 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
       if (sel?.kind === "curve" && sel.points[2] && Math.hypot(sel.points[2].x - p.x, sel.points[2].y - p.y) < 0.04) { drag.current = { start: p, original: sel, handle: true }; return }
       const hit = hitDrawing(visible, p)
       onSelect(hit?.id ?? null)
-      if (hit) drag.current = { start: p, original: hit }
+      // Links sit on their players, so they're selected (to delete) but not dragged.
+      if (hit && hit.kind !== "link") drag.current = { start: p, original: hit }
       return
     }
     if (tool === "text") {
@@ -111,6 +115,14 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
     }
     if (!draft) return
     const [a, b] = draft.points
+    if (draft.kind === "link") {
+      const players = visible.filter((d) => LINKABLE.includes(d.kind))
+      const from = hitDrawing(players, a), to = hitDrawing(players, b)
+      if (from && to && from.id !== to.id) onAdd(newLink(from, to, color, time))
+      else onMessage?.("Mark both players first (Player ring, Spotlight or Number), then drag from one to the other")
+      setDraft(null)
+      return
+    }
     const size = draft.kind === "freehand" ? draft.points.length : Math.hypot((b?.x ?? a.x) - a.x, (b?.y ?? a.y) - a.y)
     // Ignore accidental taps.
     if ((draft.kind === "freehand" && size > 2) || (draft.kind !== "freehand" && size > 0.015)) {

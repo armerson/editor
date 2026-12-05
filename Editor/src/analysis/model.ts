@@ -88,13 +88,13 @@ export type AnalysisProject = {
 /** A point on the video frame: 0–1 across and down, so drawings fit any screen or export size. */
 export type Point = { x: number; y: number }
 
-export type DrawingKind = "arrow" | "curve" | "dashed" | "circle" | "spotlight" | "line" | "zone" | "freehand" | "text" | "number"
+export type DrawingKind = "arrow" | "curve" | "dashed" | "circle" | "spotlight" | "line" | "zone" | "freehand" | "text" | "number" | "link"
 
 export type Drawing = {
   id: string
   sourceId: string
   kind: DrawingKind
-  /** arrow/dashed/line: [from, to]; curve: [from, to, bend]; circle/spotlight: [centre, edge]; zone: corners; freehand: path; text/number: [position]. */
+  /** arrow/dashed/line: [from, to]; curve: [from, to, bend]; circle/spotlight: [centre, edge]; zone: corners; freehand: path; text/number: [position]; link: [a, b] (follows its players). */
   points: Point[]
   color: string
   text?: string
@@ -106,6 +106,8 @@ export type Drawing = {
    * drawing glides; before the first and after the last it stays put.
    */
   keys?: { t: number; points: Point[] }[]
+  /** link: the two player drawings (rings, spotlights, numbers) it joins. */
+  links?: [string, string]
 }
 
 export type Freeze = { id: string; sourceId: string; time: number; seconds: number }
@@ -146,9 +148,18 @@ export function drawingBounds(d: Drawing, pad = 0.03): { x0: number; y0: number;
   return { x0: Math.min(...xs) - pad - extra, y0: Math.min(...ys) - pad - extra, x1: Math.max(...xs) + pad + extra * 3, y1: Math.max(...ys) + pad + extra }
 }
 
+/** Distance from a point to a line segment (0–1 units). */
+function segmentDistance(p: Point, a: Point, b: Point) {
+  const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy
+  const k = l ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l, 0, 1) : 0
+  return Math.hypot(p.x - (a.x + k * dx), p.y - (a.y + k * dy))
+}
+
 /** The top-most visible drawing under a point, if any. */
 export function hitDrawing(drawings: Drawing[], p: Point): Drawing | undefined {
   for (let i = drawings.length - 1; i >= 0; i--) {
+    // A link covers a big box but is only a line: hit it near the line.
+    if (drawings[i].kind === "link") { if (drawings[i].points.length >= 2 && segmentDistance(p, drawings[i].points[0], drawings[i].points[1]) < 0.025) return drawings[i]; continue }
     const b = drawingBounds(drawings[i])
     if (p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) return drawings[i]
   }
@@ -363,6 +374,35 @@ export function setKeyAt(d: Drawing, time: number, points: Point[]): Drawing {
 export function removeKeyAt(d: Drawing, time: number): Drawing {
   const keys = (d.keys ?? []).filter((k) => Math.abs(k.t - time) > KEY_SNAP)
   return keys.length ? { ...d, keys } : { ...d, keys: undefined }
+}
+
+/**
+ * Tracing: sets the position at `time` and drops older keys passed since the
+ * previous trace point `from`, so tracing over a stretch again replaces it.
+ */
+export function traceKeyAt(d: Drawing, from: number, time: number, points: Point[]): Drawing {
+  const keys = d.keys?.filter((k) => !(k.t > from + KEY_SNAP && k.t < time - KEY_SNAP))
+  return setKeyAt({ ...d, keys }, time, points)
+}
+
+/** Kinds of drawing that mark a player, so a link can join them. */
+export const LINKABLE: DrawingKind[] = ["circle", "spotlight", "number"]
+
+/** A line joining two player drawings, shown for as long as either is. */
+export function newLink(a: Drawing, b: Drawing, color: string, time: number): Drawing {
+  return { ...newDrawing(a.sourceId, "link", [a.points[0], b.points[0]], color, time), links: [a.id, b.id], end: Math.max(a.end, b.end, time + DEFAULT_DRAWING_SECONDS) }
+}
+
+/**
+ * Places links on the players they join (`drawings` already positioned for
+ * the moment). A link whose players aren't both on screen is left out.
+ */
+export function resolveLinks(drawings: Drawing[]): Drawing[] {
+  return drawings.flatMap((d) => {
+    if (d.kind !== "link" || !d.links) return [d]
+    const a = drawings.find((x) => x.id === d.links![0]), b = drawings.find((x) => x.id === d.links![1])
+    return a && b ? [{ ...d, points: [a.points[0], b.points[0]] }] : []
+  })
 }
 
 export const hasKeyAt = (d: Drawing, time: number) => !!d.keys?.some((k) => Math.abs(k.t - time) <= KEY_SNAP)

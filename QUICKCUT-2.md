@@ -233,6 +233,13 @@ The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `cli
   "Try automatic" remain as alternatives. On touch screens the ring sits
   70 px above the fingertip (a dashed line shows the link), so the finger
   goes just below the player and never hides them; a mouse traces exactly.
+  To fix a slip, go back a little and trace that bit again: while the
+  finger is down, older positions it passes are replaced (`traceKeyAt`).
+- **Link** (⟷): drag from one marked player (ring, spotlight or number) to
+  another. The line joins them and follows both as they move (`links` on
+  the drawing; `resolveLinks` places it each frame, in preview and export).
+  It's hidden while either player isn't on screen, and is only tapped near
+  the line so it never blocks drawings underneath.
 - **Player ring style**: broadcast-like (glow, gradient floor fill, crisp
   ring, white inner ring, slowly turning dashed outer ring driven by video
   time so the export matches).
