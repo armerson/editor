@@ -224,6 +224,16 @@ The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `cli
   `Drawing.keys`, `drawingAt`/`setKeyAt`, tested). Positions show as white
   marks on the scrubber; remove one, or stop following. The export uses the
   same positions (checked: 0.20 at 0:26 and 0.65 at 0:29 in editor and video).
+  Movement between positions is a smooth curve (cubic Hermite through every
+  position, timed by when they were set), not straight lines.
+- **Auto-follow** (`tracker.ts`, tested): on-device template matching, no AI
+  or server. It keeps a small picture of the ringed player and, playing a
+  hidden copy of the video at 2×, finds the best match nearby every 0.2 s
+  (allowing for light changes, slowly adapting to the player turning). It
+  stops and says so when the match gets poor (player hidden or lost); the
+  coach drags the ring back on and taps "Auto-follow from here". Measured on
+  a synthetic run with a decoy: within 3 px (1280-wide frame) over 8 s,
+  followed in 4.4 s; stopped correctly when the player went behind a block.
 
 ### Tests and checks
 
@@ -238,7 +248,7 @@ phone**: do that before telling coaches it's ready.
 ### Limitations
 
 - Frame rate is measured once the video has played for a moment (until then 30 fps is assumed); browsers without `requestVideoFrameCallback` (older Firefox) keep 30 fps.
-- Following is manual (the coach places a few positions; no automatic tracking) and moves in straight lines between them.
+- Auto-follow is simple tracking: it can lose players in crowds, when players cross or wear the same kit close together, or in very fast camera swings. It stops and asks the coach to put the ring back rather than guessing. Real-footage accuracy still needs checking with Veo clips.
 - Voice-over is recorded per clip in one take (re-record to change it).
 - Very long full-match files may be slow to keep on a phone; trimming in Veo
   first helps. Browsers may limit storage; "Free up space" protects anything

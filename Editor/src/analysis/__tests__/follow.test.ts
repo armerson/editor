@@ -33,3 +33,15 @@ describe("follow player (keyframed drawings)", () => {
     expect(removeKeyAt(d, 11).keys).toBeUndefined()
   })
 })
+
+describe("smooth following", () => {
+  it("curves through three positions instead of cutting the corner, and hits each exactly", () => {
+    let d = setKeyAt(ring(), 10, [{ x: 0.2, y: 0.6 }, { x: 0.25, y: 0.6 }])
+    d = setKeyAt(d, 12, [{ x: 0.5, y: 0.3 }, { x: 0.55, y: 0.3 }])
+    d = setKeyAt(d, 14, [{ x: 0.8, y: 0.6 }, { x: 0.85, y: 0.6 }])
+    expect(drawingAt(d, 12).points[0]).toEqual({ x: 0.5, y: 0.3 })
+    const straightY = 0.6 + (0.3 - 0.6) * 0.5 // halfway on a straight line from 10 s to 12 s
+    expect(drawingAt(d, 11).points[0].y).toBeLessThan(straightY) // rounds over the top
+    expect(drawingAt(d, 11).points[0].x).toBeCloseTo(0.35, 1)
+  })
+})

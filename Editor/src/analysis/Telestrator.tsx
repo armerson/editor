@@ -133,6 +133,10 @@ type ToolbarProps = {
   onStep: (seconds: number) => void
   keyCount: number
   atKey: boolean
+  /** Automatic following from here (on-device tracking). */
+  onAutoFollow: () => void
+  onCancelAuto: () => void
+  auto: number | null
   onFreeze: () => void
   onSlowMo: () => void
   coaching: boolean
@@ -178,13 +182,15 @@ export function DrawToolbar(p: ToolbarProps) {
             <div className="space-y-1.5 rounded-lg border border-yellow-700/40 bg-yellow-500/5 p-2 text-[11px] text-neutral-300">
               {p.keyCount === 0 ? (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onClick={p.onFollow} className={`${chip} border-yellow-600 text-yellow-300`}>🎯 Follow player</button>
-                  <span className="text-neutral-500">Makes it move with a player across the clip.</span>
+                  <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className={`${chip} border-yellow-500 bg-yellow-500 font-semibold text-black`}>🤖 Auto-follow</button>
+                  <button type="button" onClick={p.onFollow} className={`${chip} border-yellow-600 text-yellow-300`}>🎯 Follow by hand</button>
+                  <span className="text-neutral-500">Makes it move with the player. Auto-follow tracks them for you; fix any slips by dragging.</span>
                 </div>
               ) : (
                 <>
                   <p>🎯 Following: <b>{p.keyCount}</b> position{p.keyCount === 1 ? "" : "s"}{p.atKey ? " · one here" : ""}. Step forward, then drag it back onto the player. It glides in between.</p>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className={`${chip} border-yellow-500 text-yellow-300`}>🤖 Auto-follow from here</button>
                     <button type="button" onClick={() => p.onStep(-0.5)} className={chip}>◂ 0.5s</button>
                     <button type="button" onClick={() => p.onStep(0.5)} className={chip}>0.5s ▸</button>
                     <button type="button" onClick={() => p.onStep(1)} className={chip}>1s ▸</button>
@@ -192,6 +198,13 @@ export function DrawToolbar(p: ToolbarProps) {
                     <button type="button" onClick={p.onStopFollow} className={`${chip} text-neutral-400`}>Stop following</button>
                   </div>
                 </>
+              )}
+              {p.auto != null && (
+                <div className="flex items-center gap-2">
+                  <div className="h-2 flex-1 overflow-hidden rounded bg-neutral-800"><div className="h-full bg-yellow-500 transition-all" style={{ width: `${Math.round(p.auto * 100)}%` }} /></div>
+                  <span className="tabular-nums">Following… {Math.round(p.auto * 100)}%</span>
+                  <button type="button" onClick={p.onCancelAuto} className={chip}>Stop</button>
+                </div>
               )}
             </div>
           )}

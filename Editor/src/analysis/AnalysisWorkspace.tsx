@@ -15,6 +15,7 @@ import { LaneTimeline } from "./LaneTimeline"
 import { applyContext, detectImport, importEvents, type EventsFile, type MatchContext } from "./interop"
 import { reportJson } from "./summary"
 import { NO_ZOOM, isZoomed, snapToFrame, type Zoom } from "./view"
+import { trackOnDevice } from "./tracker"
 import { PlaylistPanel } from "./PlaylistPanel"
 import { ExportPanel } from "./ExportPanel"
 import { buildReel, type ReelItem } from "./render/buildReel"
@@ -322,6 +323,42 @@ export function AnalysisWorkspace({ active }: Props) {
     const here = drawingAt(selectedDrawing, time)
     setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, points: here.points, keys: undefined } : d)))
   }
+  // ── Auto-follow: tracks the player on this device and adds positions ──
+  const [auto, setAuto] = useState<number | null>(null)
+  const autoAbort = useRef<AbortController | null>(null)
+  async function autoFollow() {
+    if (!selectedDrawing || !src || auto != null) return
+    const base = selectedDrawing
+    const here = drawingAt(base, time)
+    const centre = here.points[0]
+    const size = here.points[1] ? Math.hypot(here.points[1].x - centre.x, here.points[1].y - centre.y) : 0.03
+    const tagHere = project.tags.find((t) => t.sourceId === base.sourceId && time >= t.start && time < t.end)
+    const to = Math.min(source?.duration ?? time + 8, tagHere?.end ?? time + 8)
+    if (to - time < 0.3) { say("Move back a little: there's nothing left of the clip to follow"); return }
+    player.current?.pause()
+    const ctrl = new AbortController()
+    autoAbort.current = ctrl
+    setAuto(0)
+    try {
+      const res = await trackOnDevice(src, { from: time, to, start: centre, size, signal: ctrl.signal, onProgress: (f) => setAuto(Math.min(1, f)) })
+      // Stay visible to the end of the clip, so a lost ring can be dragged back on.
+      let d = setKeyAt({ ...base, end: Math.max(base.end, to) }, time, here.points)
+      for (const pt of res.points) {
+        const dx = pt.x - centre.x, dy = pt.y - centre.y
+        d = setKeyAt(d, pt.t, here.points.map((p) => ({ x: p.x + dx, y: p.y + dy })))
+      }
+      setDrawings(project.drawings.map((x) => (x.id === d.id ? d : x)))
+      if (res.lostAt != null) {
+        player.current?.seek(res.lostAt)
+        say(`Lost the player at ${formatClock(res.lostAt, true)}. Drag the ring back onto them and tap Auto-follow again.`)
+      } else if (!ctrl.signal.aborted) say(`Followed to ${formatClock(res.points.at(-1)?.t ?? to, true)}. Play it back and drag the ring to fix any slips.`)
+    } catch (err) {
+      say(err instanceof Error ? err.message : "Couldn't follow the player")
+    } finally {
+      setAuto(null)
+      autoAbort.current = null
+    }
+  }
   const removeKeyHere = () => { if (selectedDrawing) setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? removeKeyAt(d, time) : d))) }
   const showFor = (s: number | "clip") => {
     if (!selectedDrawing) return
@@ -511,7 +548,7 @@ export function AnalysisWorkspace({ active }: Props) {
             selected={selectedDrawing} onDelete={() => { setDrawings(project.drawings.filter((d) => d.id !== drawSelected)); setDrawSelected(null) }}
             onClear={() => { const ids = new Set(shown.map((d) => d.id)); if (ids.size) setDrawings(project.drawings.filter((d) => !ids.has(d.id))) }}
             onShowFor={showFor} onFollow={followSelected} onStopFollow={stopFollowing} onRemoveKey={removeKeyHere}
-            onStep={(s) => player.current?.skip(s)} keyCount={selectedDrawing?.keys?.length ?? 0} atKey={!!selectedDrawing && hasKeyAt(selectedDrawing, time)}
+            onStep={(s) => player.current?.skip(s)} auto={auto} onAutoFollow={() => void autoFollow()} onCancelAuto={() => autoAbort.current?.abort()} keyCount={selectedDrawing?.keys?.length ?? 0} atKey={!!selectedDrawing && hasKeyAt(selectedDrawing, time)}
             onFreeze={addFreeze} onSlowMo={addSlowMo} coaching={coaching} setCoaching={setCoaching} />
         )}
         {source && (project.freezes.some((f) => f.sourceId === source.id) || project.slowMos.some((m) => m.sourceId === source.id)) && (

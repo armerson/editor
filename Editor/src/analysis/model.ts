@@ -325,9 +325,27 @@ export function drawingAt(d: Drawing, time: number): Drawing {
   const last = keys[keys.length - 1]
   if (time >= last.t) return { ...d, points: last.points }
   const i = keys.findIndex((k) => k.t > time)
-  const a = keys[i - 1], b = keys[i]
-  const f = (time - a.t) / (b.t - a.t)
-  return { ...d, points: a.points.map((p, j) => { const q = b.points[j] ?? p; return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f } }) }
+  const k0 = keys[Math.max(0, i - 2)], k1 = keys[i - 1], k2 = keys[i], k3 = keys[Math.min(keys.length - 1, i + 1)]
+  const dt = k2.t - k1.t
+  const u = (time - k1.t) / dt
+  // Smooth curve through the positions (cubic Hermite with tangents from the
+  // neighbouring positions and their timing). With two positions it's a
+  // straight line; it always passes exactly through every position.
+  const h00 = 2 * u ** 3 - 3 * u ** 2 + 1, h10 = u ** 3 - 2 * u ** 2 + u, h01 = -2 * u ** 3 + 3 * u ** 2, h11 = u ** 3 - u ** 2
+  const slope = (a: number, b: number, ta: number, tb: number) => (tb > ta ? (b - a) / (tb - ta) : 0)
+  return {
+    ...d,
+    points: k1.points.map((p1, j) => {
+      const p2 = k2.points[j] ?? p1
+      const p0 = k0.points[j] ?? p1, p3 = k3.points[j] ?? p2
+      const axis = (c: "x" | "y") => {
+        const m1 = k0 === k1 ? slope(p1[c], p2[c], k1.t, k2.t) : slope(p0[c], p2[c], k0.t, k2.t)
+        const m2 = k3 === k2 ? slope(p1[c], p2[c], k1.t, k2.t) : slope(p1[c], p3[c], k1.t, k3.t)
+        return h00 * p1[c] + h10 * dt * m1 + h01 * p2[c] + h11 * dt * m2
+      }
+      return clampPoint({ x: axis("x"), y: axis("y") })
+    }),
+  }
 }
 
 /** Keyframes closer than this are the same moment. */
