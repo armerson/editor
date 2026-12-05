@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { projectJsonToHighlightReelData } from "../../../../Renderer/src/data/projectAdapter"
 import { buildDeviceProject, buildProjectSnapshot, cardBackgroundFromProject, DEFAULT_INTRO, DEFAULT_OUTRO, parseProject, safeFileName, shareCaption, type EditorState } from "../projectFile"
 
 const state = (over: Partial<EditorState> = {}): EditorState => ({
@@ -45,6 +46,20 @@ describe("project file", () => {
   it("names files and captions from the match", () => {
     expect(safeFileName("Cup Final!")).toBe("Cup-Final")
     expect(shareCaption(state())).toBe("Home 1 - 0 Away")
+  })
+})
+
+describe("clip zoom", () => {
+  it("saves a clip's zoom and the renderer reads it; an unzoomed clip saves none", () => {
+    const zoom = { scale: 2, x: 0.3, y: 0.7, mode: "push" as const }
+    const zoomed = state({ clips: [{ ...state().clips[0], zoom }] })
+    const snap = buildProjectSnapshot(zoomed)
+    expect(snap.clips[0].zoom).toEqual(zoom)
+    expect(parseProject(JSON.stringify(snap))?.clips[0].zoom).toEqual(zoom)
+    const reel = projectJsonToHighlightReelData(buildDeviceProject(zoomed) as never, { videoBasePath: "/" })
+    expect(reel.clips[0].zoom).toEqual(zoom)
+    expect(buildProjectSnapshot(state()).clips[0].zoom).toBeUndefined()
+    expect(buildProjectSnapshot(state({ clips: [{ ...state().clips[0], zoom: { scale: 1, x: 0.5, y: 0.5 } }] })).clips[0].zoom).toBeUndefined()
   })
 })
 

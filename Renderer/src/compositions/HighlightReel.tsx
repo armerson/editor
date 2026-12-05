@@ -386,6 +386,7 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
               mediaMode={props.mediaMode}
               playbackRate={clip.playbackRate}
               replayOf={clip.replayOf}
+              zoom={clip.zoom}
             />
           </Sequence>
         );

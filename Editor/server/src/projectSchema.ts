@@ -19,6 +19,15 @@ export const ProjectSchema = z.object({
         role: z.enum(["normal", "intro", "outro"]).optional(),
         /** When true the clip's original audio is silenced in the render. */
         muteAudio: z.boolean().optional(),
+        /** Zoom on part of the picture: scale 1–3 around a point (0–1). */
+        zoom: z
+          .object({
+            scale: z.number().min(1).max(3),
+            x: z.number().min(0).max(1),
+            y: z.number().min(0).max(1),
+            mode: z.literal("push").optional(),
+          })
+          .optional(),
         src: z.string().url().optional(),
         thumbnail: z.string().url().optional(),
       })

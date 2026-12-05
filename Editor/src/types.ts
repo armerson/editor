@@ -1,4 +1,4 @@
-import type { CardBackgroundStyle, ScoreboardStyle } from "../../Renderer/src/types/reel"
+import type { CardBackgroundStyle, ClipZoom, ScoreboardStyle } from "../../Renderer/src/types/reel"
 
 /** Background behind the intro, line-ups, stats and outro cards. */
 export type CardBackgroundState = {
@@ -77,6 +77,8 @@ export type Clip = {
   role?: ClipRole
   /** When true the clip's original audio track is silenced in the final render. */
   muteAudio?: boolean
+  /** Zoom on part of the picture (Renderer/src/lib/clipZoom.ts). */
+  zoom?: ClipZoom
 }
 
 /** Output format preset sent to the renderer */
@@ -101,6 +103,7 @@ export type ProjectData = {
     role?: ClipRole
     /** When true the clip's original audio track is silenced in the final render. */
     muteAudio?: boolean
+    zoom?: ClipZoom
     src?: string
   }>
   intro: IntroData

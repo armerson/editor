@@ -71,7 +71,16 @@ export type ClipData = {
   playbackRate?: number;
   /** Set on goal replay segments: the id of the clip being replayed (see lib/replays.ts). */
   replayOf?: string;
+  /** Zoom on part of the picture (see lib/clipZoom.ts). */
+  zoom?: ClipZoom;
 };
+
+/**
+ * Zoom on a clip: scale (1–3) around a point, 0–1 across and down the picture
+ * as shown in the reel. "push" starts on the full picture and eases in to the
+ * zoom over the clip; otherwise the clip is zoomed throughout.
+ */
+export type ClipZoom = { scale: number; x: number; y: number; mode?: 'push' };
 
 export type GoalSide = 'home' | 'away';
 

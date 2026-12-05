@@ -29,4 +29,12 @@ describe("project schema", () => {
     expect(p.stats).toEqual(base.stats)
     expect(p.cardBackground).toEqual(base.cardBackground)
   })
+
+  it("keeps a clip's zoom, and refuses an impossible one", () => {
+    const zoom = { scale: 2, x: 0.3, y: 0.6, mode: "push" as const }
+    const withZoom = { ...base, clips: [{ ...base.clips[0], zoom }] }
+    expect(ProjectSchema.parse(withZoom).clips[0].zoom).toEqual(zoom)
+    const tooFar = { ...base, clips: [{ ...base.clips[0], zoom: { scale: 2, x: 1.5, y: 0.5 } }] }
+    expect(ProjectSchema.safeParse(tooFar).success).toBe(false)
+  })
 })

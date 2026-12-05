@@ -4,6 +4,7 @@
  * Respects trimStart/trimEnd, keeps intro, music, scoreboard, goals, and lower-third support.
  */
 
+import { cleanClipZoom } from "../lib/clipZoom"
 import type {
   HighlightReelData,
   IntroCardData,
@@ -50,6 +51,8 @@ export type ProjectClip = {
   showScorerAfterGoal?: boolean
   /** When true the clip's original audio track is silenced in the render. */
   muteAudio?: boolean
+  /** Zoom on part of the picture; cleaned by cleanClipZoom. */
+  zoom?: unknown
   [key: string]: unknown
 }
 
@@ -230,6 +233,7 @@ export function projectJsonToHighlightReelData(
       minuteMarker: pc.minuteMarker,
       showScorerAfterGoal: pc.showScorerAfterGoal,
       muteAudio: typeof pc.muteAudio === "boolean" ? pc.muteAudio : false,
+      ...(cleanClipZoom(pc.zoom) ? { zoom: cleanClipZoom(pc.zoom) } : {}),
     })
   }
 

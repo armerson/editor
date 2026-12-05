@@ -2,6 +2,7 @@ import React from 'react';
 import { AbsoluteFill, OffthreadVideo, useCurrentFrame, interpolate } from 'remotion';
 import { Video as BrowserVideo } from '@remotion/media';
 import type { ClipData } from '../types/reel';
+import { clipZoomCss } from '../lib/clipZoom';
 
 /** Number of frames for fade-in at clip start and fade-out at clip end. */
 const TRANSITION_FRAMES = 15; // 0.5 s at 30 fps
@@ -48,6 +49,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
   mediaMode = 'server',
   playbackRate = 1,
   replayOf,
+  zoom,
 }) => {
   const frame = useCurrentFrame();
   const trimBeforeFrames = Math.round(trimStart * fps);
@@ -96,10 +98,15 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
   // A clip is muted if the per-clip flag is set OR the global clipAudioOn is false.
   const isMuted = !clipAudioOn || muteAudio;
 
+  // Zoom wraps the video only; the REPLAY badge stays put.
+  const zoomCss = clipZoomCss(zoom, durationFrames > 1 ? frame / (durationFrames - 1) : 1);
+  const zoomLayer = (video: React.ReactNode) =>
+    zoomCss ? <AbsoluteFill style={zoomCss}>{video}</AbsoluteFill> : video;
+
   if (mediaMode === 'browser') {
     return (
       <AbsoluteFill style={{ opacity }}>
-        <BrowserVideo
+        {zoomLayer(<BrowserVideo
           src={src}
           trimBefore={trimBeforeFrames}
           trimAfter={trimAfterFrames}
@@ -110,7 +117,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
           // Phones can take a long time to open a large camera file.
           delayRenderTimeoutInMilliseconds={BROWSER_MEDIA_TIMEOUT_MS}
           delayRenderRetries={2}
-        />
+        />)}
         {replayOf && <ReplayBadge />}
       </AbsoluteFill>
     );
@@ -118,7 +125,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
 
   return (
     <AbsoluteFill style={{ opacity }}>
-      <OffthreadVideo
+      {zoomLayer(<OffthreadVideo
         src={src}
         trimBefore={trimBeforeFrames}
         trimAfter={trimAfterFrames}
@@ -126,7 +133,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
         muted={isMuted}
         delayRenderTimeoutInMilliseconds={OFFTHREAD_VIDEO_TIMEOUT_MS}
         playbackRate={playbackRate}
-      />
+      />)}
       {replayOf && <ReplayBadge />}
     </AbsoluteFill>
   );

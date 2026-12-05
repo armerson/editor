@@ -48,6 +48,7 @@ import { PromoCard } from "./components/PromoCard"
 import { promotionFor } from "./lib/promotions"
 import { imageFileToDataUrl, shrinkImageUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
+import { cleanClipZoom, clipZoomCss } from "../../Renderer/src/lib/clipZoom"
 
 // Storage keys are unchanged from QuickCut 1 so saved projects still load.
 const PROJECT_STORAGE_KEY = "ambassadors-fc-highlight-editor-project"
@@ -220,6 +221,7 @@ export default function App({ active = true }: { active?: boolean }) {
       thumbnail: c.thumbnail ?? "",
       role: (c.role ?? "normal") as ClipRole,
       muteAudio: c.muteAudio ?? false,
+      zoom: cleanClipZoom(c.zoom),
     })))
     // Old projects used clubBadgeUrl for the home badge.
     const rawIntro = project.intro as IntroData & { clubBadgeUrl?: string }
@@ -788,6 +790,11 @@ export default function App({ active = true }: { active?: boolean }) {
   // ── Layout ──────────────────────────────────────────────────────────────────
   const overlayHidden = isPlayingReel && (showIntroCard || showOutroCard)
   const videoVisible = !!selectedClip?.url && !overlayHidden
+  // Zoom shows while the reel plays; while editing the video has its controls,
+  // which zoom would push off-screen, so the clip settings show it instead.
+  const previewZoom = isPlayingReel && selectedClip
+    ? clipZoomCss(selectedClip.zoom, (videoCurrentTime - selectedClip.trimStart) / Math.max(0.01, selectedClip.trimEnd - selectedClip.trimStart))
+    : undefined
   const nextStep = (to: Step, label: string) => (
     <button type="button" onClick={() => { setStep(to); window.scrollTo({ top: 0, behavior: "smooth" }) }}
       className="mt-4 w-full rounded-lg border border-neutral-700 py-2.5 text-sm font-semibold text-neutral-200 hover:bg-neutral-800">{label} →</button>
@@ -865,7 +872,7 @@ export default function App({ active = true }: { active?: boolean }) {
                   controls={active && !!selectedClip?.url && !isPlayingReel}
                   muted={!active || !selectedClip || clipMuted(selectedClip)}
                   className="absolute inset-0 h-full w-full object-cover"
-                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear" }}
+                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear, transform 0.25s linear", ...(active && previewZoom ? previewZoom : {}) }}
                   onTimeUpdate={() => { if (activePrimaryRef.current === isPrimary) handleVideoTimeUpdate() }}
                   onError={(e) => {
                     if (activePrimaryRef.current !== isPrimary || !e.currentTarget.getAttribute("src")) return
@@ -943,7 +950,8 @@ export default function App({ active = true }: { active?: boolean }) {
               </button>
               {settingsClip ? (
                 <ClipSettingsPanel clip={settingsClip} goalCount={goals.filter((g) => g.clipId === settingsClip.id).length}
-                  onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)} />
+                  onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)}
+                  aspectClass={ASPECT_RATIO_CLASS[aspectRatio]} />
               ) : clips.length === 0 ? (
                 <p className="text-xs text-neutral-500">Tip: download short highlight clips from Veo rather than long sections. They're quicker to add and to make into a video.</p>
               ) : null}
