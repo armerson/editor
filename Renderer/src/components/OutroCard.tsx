@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, Img, useCurrentFrame, interpolate, useVideoConfig } from 'remotion';
-import type { OutroCardData } from '../types/reel';
+import type { CardBackgroundData, OutroCardData } from '../types/reel';
+import { CardBackground, hasCustomBackground } from './CardBackground';
 
 const IMG_TIMEOUT_MS = 90_000;
 const FADE_FRAMES = 15;
@@ -14,6 +15,8 @@ type OutroCardProps = OutroCardData & {
   awayBadgeUrl?: string;
   /** Small "Made with QuickCut" line at the bottom (clubs can turn it off). */
   credit?: boolean;
+  /** Background shared with the other cards (default: dark). */
+  background?: CardBackgroundData;
 };
 
 export const OutroCard: React.FC<OutroCardProps> = ({
@@ -25,6 +28,7 @@ export const OutroCard: React.FC<OutroCardProps> = ({
   homeBadgeUrl,
   awayBadgeUrl,
   credit = false,
+  background,
 }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
@@ -81,13 +85,17 @@ export const OutroCard: React.FC<OutroCardProps> = ({
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
-      {/* Radial spotlight */}
-      <div style={{
-        position: 'absolute',
-        inset: 0,
-        background: 'radial-gradient(ellipse 65% 50% at 50% 44%, rgba(99,102,241,0.10) 0%, rgba(250,204,21,0.04) 45%, transparent 70%)',
-        pointerEvents: 'none',
-      }} />
+      {/* Chosen background, or the original radial spotlight */}
+      {hasCustomBackground(background) ? (
+        <CardBackground bg={background} />
+      ) : (
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'radial-gradient(ellipse 65% 50% at 50% 44%, rgba(99,102,241,0.10) 0%, rgba(250,204,21,0.04) 45%, transparent 70%)',
+          pointerEvents: 'none',
+        }} />
+      )}
 
       {/* Score row: home badge | score | away badge */}
       <div style={{

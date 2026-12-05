@@ -1,6 +1,7 @@
 // Turning the editor's state into the saved / rendered project JSON, and back.
 import type { ProjectJson } from "../../../Renderer/src/data/projectAdapter"
-import type { AspectRatioPreset, Clip, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "../types"
+import type { AspectRatioPreset, CardBackgroundState, Clip, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "../types"
+import { DEFAULT_CARD_BACKGROUND } from "../types"
 import { lineupsForProject, statsForProject, type LineupsState, type StatsState } from "./matchCards"
 
 export const DEFAULT_INTRO: IntroData = {
@@ -49,6 +50,8 @@ export type EditorState = {
   lineups?: LineupsState
   /** Match stats card before the outro. */
   stats?: StatsState
+  /** Background behind the intro, line-ups, stats and outro cards. */
+  cardBackground?: CardBackgroundState
 }
 
 /**
@@ -131,7 +134,34 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
     credit: s.credit ?? false,
     ...(s.lineups ? { lineups: lineupsForProject(s.lineups) } : {}),
     ...(s.stats ? { stats: statsForProject(s.stats) } : {}),
+    // Saved files keep only lasting addresses (data:/https:), never a blob: one.
+    ...cardBackgroundForProject(s.cardBackground, (u) => (isLasting(u) ? lasting(u) : "")),
   }
+}
+
+/**
+ * The cards' background for the project file, or nothing for the original
+ * dark look. `addr` turns the photo's address into the one to save or render.
+ */
+function cardBackgroundForProject(bg: CardBackgroundState | undefined, addr: (url: string) => string) {
+  if (!bg) return {}
+  if (bg.style === "colour" && bg.color) return { cardBackground: { style: "colour", color: bg.color } }
+  if (bg.style === "photo" && bg.imageUrl) {
+    const url = bg.imageUrl.startsWith("data:") || bg.imageUrl.startsWith("http") || bg.imageUrl.startsWith("blob:") ? addr(bg.imageUrl) : ""
+    return url ? { cardBackground: { style: "photo", imageUrl: url, dim: bg.dim } } : {}
+  }
+  return {}
+}
+
+/** Editor state from a saved project's cardBackground (older projects: dark). */
+export function cardBackgroundFromProject(raw: unknown): CardBackgroundState {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>
+  const color = typeof r.color === "string" && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : ""
+  const imageUrl = typeof r.imageUrl === "string" ? r.imageUrl : ""
+  const dim = typeof r.dim === "number" && Number.isFinite(r.dim) ? Math.min(0.9, Math.max(0.3, r.dim)) : DEFAULT_CARD_BACKGROUND.dim
+  if (r.style === "colour" && color) return { ...DEFAULT_CARD_BACKGROUND, style: "colour", color }
+  if (r.style === "photo" && imageUrl) return { ...DEFAULT_CARD_BACKGROUND, style: "photo", imageUrl, dim }
+  return { ...DEFAULT_CARD_BACKGROUND }
 }
 
 /**
@@ -155,6 +185,7 @@ export function buildDeviceProject(s: EditorState): ProjectJson {
     },
     outro: { ...snap.outro, sponsorLogoUrls: s.outro.sponsorLogoUrls.filter(Boolean).map(local) },
     music: { ...snap.music, ...(s.music.track?.url ? { musicUrl: local(s.music.track.url) } : {}) },
+    ...cardBackgroundForProject(s.cardBackground, local),
   } as unknown as ProjectJson
 }
 

@@ -12,6 +12,7 @@ import type {
   MusicTrackData,
   ScoreboardOverlayData,
   ScoreboardStyle,
+  CardBackgroundData,
   LineupPlayer,
   LineupsCardData,
   MatchStatRow,
@@ -380,6 +381,7 @@ export function projectJsonToHighlightReelData(
     outro,
     lineups: parseLineups(project.lineups),
     stats: parseStats(project.stats),
+    cardBackground: parseCardBackground(project.cardBackground),
     clips: reelClips,
     goals,
     replay,
@@ -440,4 +442,25 @@ export function parseStats(raw: unknown): MatchStatsCardData | undefined {
   }
   if (!rows.length) return undefined
   return { rows, source: text(r.source, 40), durationSeconds: seconds(r.durationSeconds, 7) }
+}
+
+/**
+ * The cards' background from the project file. Anything unknown or incomplete
+ * falls back to the original dark look (undefined). Photos must be an image
+ * data: address or a web/device address, so a file can't point CSS elsewhere.
+ */
+export function parseCardBackground(raw: unknown): CardBackgroundData | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const r = raw as Record<string, unknown>
+  if (r.style === "colour") {
+    const color = validColor(r.color)
+    return color ? { style: "colour", color } : undefined
+  }
+  if (r.style === "photo") {
+    const url = typeof r.imageUrl === "string" ? r.imageUrl.trim() : ""
+    if (!/^(data:image\/|https?:\/\/|blob:)/i.test(url)) return undefined
+    const dim = typeof r.dim === "number" && Number.isFinite(r.dim) ? Math.min(0.9, Math.max(0.3, r.dim)) : 0.65
+    return { style: "photo", imageUrl: url, dim }
+  }
+  return undefined
 }

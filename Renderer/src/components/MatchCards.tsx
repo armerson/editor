@@ -4,7 +4,8 @@
 // player list shrinks to fit however many names there are.
 import React from 'react';
 import { AbsoluteFill, Img, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
-import type { LineupPlayer, LineupsCardData, MatchStatRow, MatchStatsCardData } from '../types/reel';
+import type { CardBackgroundData, LineupPlayer, LineupsCardData, MatchStatRow, MatchStatsCardData } from '../types/reel';
+import { CardBackground, hasCustomBackground } from './CardBackground';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const BG = '#0a0a0f';
@@ -48,9 +49,12 @@ function Badge({ src, size, name }: { src?: string; size: number; name?: string 
   );
 }
 
-const Backdrop: React.FC = () => (
-  <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 72% 55% at 50% 46%, rgba(99,102,241,0.10) 0%, rgba(59,130,246,0.04) 40%, transparent 70%)' }} />
-);
+const Backdrop: React.FC<{ bg?: CardBackgroundData }> = ({ bg }) =>
+  hasCustomBackground(bg) ? (
+    <CardBackground bg={bg} />
+  ) : (
+    <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 72% 55% at 50% 46%, rgba(99,102,241,0.10) 0%, rgba(59,130,246,0.04) 40%, transparent 70%)' }} />
+  );
 
 const ellipsis: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 
@@ -59,8 +63,8 @@ export function splitSquad(players: LineupPlayer[]): { starters: LineupPlayer[];
   return { starters: players.slice(0, 11), subs: players.slice(11) };
 }
 
-export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: number }> = ({
-  home, away, homeFormation, awayFormation, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames,
+export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: number; background?: CardBackgroundData }> = ({
+  home, away, homeFormation, awayFormation, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames, background,
 }) => {
   const { height, px, opacity, fadeUp, s } = useCard(durationFrames);
   const accent = accentColor || ACCENT;
@@ -100,7 +104,7 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
 
   return (
     <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${px(50)}px ${px(40)}px`, overflow: 'hidden', justifyContent: 'center' }}>
-      <Backdrop />
+      <Backdrop bg={background} />
       <div style={{ position: 'relative', textAlign: 'center', fontSize: px(26), fontWeight: 800, letterSpacing: Math.round(8 * s), color: accent, ...fadeUp(0) }}>LINE-UPS</div>
       <div style={{ position: 'relative', display: 'flex', gap: px(40), marginTop: px(24), minHeight: 0 }}>
         {column('home', homeTeam, homeBadgeUrl, homeFormation, h, 3)}
@@ -118,8 +122,8 @@ export function formatStat(value: number, unit = ''): string {
   return /^[a-z]/i.test(unit) ? `${n} ${unit}` : `${n}${unit}`;
 }
 
-export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: number }> = ({
-  rows, source, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames,
+export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: number; background?: CardBackgroundData }> = ({
+  rows, source, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames, background,
 }) => {
   const { frame, height, px, opacity, fadeUp, s } = useCard(durationFrames);
   const accent = accentColor || ACCENT;
@@ -155,7 +159,7 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
 
   return (
     <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${px(50)}px ${px(60)}px`, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-      <Backdrop />
+      <Backdrop bg={background} />
       <div style={{ position: 'relative', width: '100%', maxWidth: px(1100), display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ textAlign: 'center', fontSize: px(26), fontWeight: 800, letterSpacing: Math.round(8 * s), color: accent, ...fadeUp(0) }}>MATCH STATS</div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: px(24), marginBottom: px(20), ...fadeUp(4) }}>
