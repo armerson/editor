@@ -9,7 +9,8 @@ import {
   CATEGORY_COLOURS, DRAW_COLOURS, addCategory, createTag, crossedFreeze, filterTags, formatClock, matchSource, newProject, parseAnalysisProject, rateAt, removeCategory, setTagBound, visibleDrawings,
   newPlaylist, type AnalysisProject, type AnalysisSource, type Drawing, type Playlist, type Tag,
 } from "./model"
-import { audioKey, loadAnalysis, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
+import { audioKey, deleteAnalysis, listAnalyses, loadAnalysis, loadAnalysisById, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
+import { ReviewPanel } from "./ReviewPanel"
 import { PlaylistPanel } from "./PlaylistPanel"
 import { ExportPanel } from "./ExportPanel"
 import { buildReel, type ReelItem } from "./render/buildReel"
@@ -42,7 +43,7 @@ export function AnalysisWorkspace({ active }: Props) {
   const [filterCats, setFilterCats] = useState<string[]>([])
   const [filterPlayer, setFilterPlayer] = useState("")
   const [status, setStatus] = useState<string | null>(null)
-  const [panel, setPanel] = useState<"moments" | "playlists" | "export">("moments")
+  const [panel, setPanel] = useState<"moments" | "playlists" | "review" | "export">("moments")
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(() => project.playlists[0]?.id ?? null)
   const [exportWhat, setExportWhat] = useState<string>("shown")
   // Voice-over
@@ -356,16 +357,16 @@ export function AnalysisWorkspace({ active }: Props) {
     if (!file) return
     const p = parseAnalysisProject(await file.text())
     if (!p) { say("That isn't a QuickCut analysis file"); return }
-    if (!window.confirm("Open this analysis? It replaces the one on screen (export that first if you want to keep it).")) return
-    setUrls({}); setSelectedId(null); setProject(p); setActiveSourceId(p.sources[0]?.id ?? null)
+    switchTo(listAnalyses().some((e) => e.id === p.id) ? { ...p, id: crypto.randomUUID(), title: `${p.title} (copy)` } : p)
     say("Analysis opened. Add the match video if it asks to be relinked.")
   }
 
-  function startNew() {
-    if (!window.confirm("Start a new analysis? Export this one first if you want to keep it.")) return
-    const p = newProject()
-    setUrls({}); setSelectedId(null); setProject(p); setActiveSourceId(null); setMissing([])
+  function switchTo(p: AnalysisProject) {
+    saveAnalysis(project)
+    setUrls({}); setAudioUrls({}); setSelectedId(null); setDrawSelected(null); setPast([]); setFuture([])
+    setProject(p); setActiveSourceId(p.sources[0]?.id ?? null); setMissing([]); setActivePlaylistId(p.playlists[0]?.id ?? null)
   }
+  const startNew = () => switchTo(newProject())
 
   return (
     <div className="mx-auto w-full max-w-6xl p-3 pb-10 md:grid md:grid-cols-[minmax(0,1fr)_360px] md:items-start md:gap-6 md:p-5">
@@ -465,7 +466,7 @@ export function AnalysisWorkspace({ active }: Props) {
       {/* Moments, playlists and export */}
       <div className="mt-5 md:mt-0">
         <div className="mb-3 flex gap-1 rounded-xl border border-neutral-800 bg-neutral-900 p-1" role="tablist">
-          {([["moments", `Moments (${project.tags.length})`], ["playlists", `Playlists (${project.playlists.length})`], ["export", "Export"]] as const).map(([id, label]) => (
+          {([["moments", `Moments (${project.tags.length})`], ["playlists", "Playlists"], ["review", "Review"], ["export", "Export"]] as const).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={panel === id} onClick={() => setPanel(id)}
               className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${panel === id ? "bg-neutral-200 text-black" : "text-neutral-400 hover:text-neutral-200"}`}>{label}</button>
           ))}
@@ -475,6 +476,9 @@ export function AnalysisWorkspace({ active }: Props) {
             onCreate={(name, fromShown) => { const pl = newPlaylist(name, fromShown ? visibleTags.map((t) => t.id) : []); update((p) => ({ ...p, playlists: [...p.playlists, pl] })); setActivePlaylistId(pl.id) }}
             onChange={changePlaylist} onDelete={(id) => { update((p) => ({ ...p, playlists: p.playlists.filter((x) => x.id !== id) })); setActivePlaylistId(null) }}
             onPlayItem={(t) => playClip(t)} />
+        )}
+        {panel === "review" && (
+          <ReviewPanel project={project} onChange={(patch) => update((p) => ({ ...p, ...patch }))} onOpenTag={(t) => { setPanel("moments"); setSelectedId(null); selectTag(t) }} />
         )}
         {panel === "export" && (
           <div className="space-y-3">
@@ -555,6 +559,19 @@ export function AnalysisWorkspace({ active }: Props) {
               </select>
               <button type="button" onClick={() => { update((p) => addCategory(p, newCat.name, newCat.color)); setNewCat((n) => ({ ...n, name: "" })) }} className="rounded-md border border-neutral-700 px-2 py-1 text-xs hover:bg-neutral-800">Add</button>
             </div>
+          </div>
+          <div className="border-t border-neutral-800 pt-2.5">
+            <p className="mb-1 text-xs text-neutral-300">My analyses</p>
+            <ul className="space-y-1">
+              {listAnalyses().map((e) => (
+                <li key={e.id} className="flex items-center gap-2 text-[11px]">
+                  <button type="button" disabled={e.id === project.id} onClick={() => { const p = loadAnalysisById(e.id); if (p) switchTo(p) }}
+                    className={`min-w-0 flex-1 truncate text-left ${e.id === project.id ? "font-semibold text-yellow-400" : "text-neutral-300 hover:underline"}`}>{e.title}</button>
+                  <span className="shrink-0 text-neutral-500">{e.moments} · {new Date(e.updatedAt).toLocaleDateString()}</span>
+                  {e.id !== project.id && <button type="button" onClick={() => { if (window.confirm(`Delete “${e.title}”? Its tags and notes are removed from this device.`)) { deleteAnalysis(e.id); say("Deleted") } }} aria-label={`Delete ${e.title}`} className="text-neutral-600 hover:text-red-400">×</button>}
+                </li>
+              ))}
+            </ul>
           </div>
           <div className="flex flex-wrap gap-2 border-t border-neutral-800 pt-2.5">
             <button type="button" onClick={exportProject} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs hover:bg-neutral-800">Export analysis file</button>

@@ -75,6 +75,9 @@ export type AnalysisProject = {
   slowMos: SlowMo[]
   /** Coaching playlists (phase 3). */
   playlists: Playlist[]
+  /** Written by the coach (phase 4): kept separate from anything counted. */
+  observations: string
+  priorities: string[]
   updatedAt: number
 }
 
@@ -172,7 +175,7 @@ export const CATEGORY_COLOURS = ["#facc15", "#f97316", "#ef4444", "#ec4899", "#a
 const uid = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2))
 
 export function newProject(title = "Match analysis"): AnalysisProject {
-  return { version: ANALYSIS_VERSION, id: uid(), title, sources: [], categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })), tags: [], before: 5, after: 5, players: [], halfTime: {}, drawings: [], freezes: [], slowMos: [], playlists: [], updatedAt: Date.now() }
+  return { version: ANALYSIS_VERSION, id: uid(), title, sources: [], categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })), tags: [], before: 5, after: 5, players: [], halfTime: {}, drawings: [], freezes: [], slowMos: [], playlists: [], observations: "", priorities: [], updatedAt: Date.now() }
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -251,6 +254,8 @@ export function parseAnalysisProject(raw: string | null): AnalysisProject | null
       drawings: Array.isArray(p.drawings) ? p.drawings.filter((d) => d && Array.isArray(d.points) && d.points.length > 0) : [],
       freezes: Array.isArray(p.freezes) ? p.freezes : [],
       slowMos: Array.isArray(p.slowMos) ? p.slowMos : [],
+      observations: typeof p.observations === "string" ? p.observations : "",
+      priorities: Array.isArray(p.priorities) ? p.priorities.filter((x) => typeof x === "string") : [],
       playlists: Array.isArray(p.playlists) ? p.playlists.map((l) => ({ ...l, transition: l.transition === "cut" ? "cut" : "fade", titles: l.titles !== false, items: Array.isArray(l.items) ? l.items : [] })) : [],
       tags: p.tags.filter((t) => t && typeof t.time === "number" && typeof t.start === "number" && typeof t.end === "number").map((t) => ({ ...t, players: Array.isArray(t.players) ? t.players : [], note: t.note ?? "" })),
     } as AnalysisProject
