@@ -13,6 +13,8 @@ export type ReelSegment = {
   note: string
   category?: { name: string; color: string }
   commentarySrc?: string
+  /** Zoom for the whole clip (video and drawings together). */
+  zoom?: { scale: number; x: number; y: number }
 }
 
 export type AnalysisReelProps = {
@@ -55,6 +57,7 @@ export function buildReel(project: AnalysisProject, items: ReelItem[], opts: {
       note: (note ?? tag.note ?? "").trim(),
       category: cat ? { name: cat.name, color: cat.color } : undefined,
       commentarySrc: opts.commentaryFor?.(tag),
+      ...(tag.zoom && tag.zoom.scale > 1.001 ? { zoom: tag.zoom } : {}),
     })
   }
   return { props: { segments, titleSeconds: opts.titles ? TITLE_SECONDS : 0, fade: opts.fade, branding: opts.branding, heading: opts.heading }, missing: [...new Set(missing)] }

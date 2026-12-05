@@ -19,11 +19,13 @@ type Props = {
   recordingId: string | null
   onRecord: (tag: Tag) => void
   onRemoveCommentary: (tag: Tag) => void
+  /** The player's current zoom, if zoomed in. */
+  viewZoom?: { scale: number; x: number; y: number } | null
 }
 
 const UNCATEGORISED: Category = { id: "", name: "Uncategorised", color: "#737373" }
 
-export function TagList({ tags, categories, players, sources, selectedId, currentTime, onSelect, onChange, onDelete, onPlayClip, onAddToPlaylist, playlistName, recordingId, onRecord, onRemoveCommentary }: Props) {
+export function TagList({ tags, categories, players, sources, selectedId, currentTime, onSelect, onChange, onDelete, onPlayClip, onAddToPlaylist, playlistName, recordingId, onRecord, onRemoveCommentary, viewZoom }: Props) {
   const cat = (id: string) => categories.find((c) => c.id === id) ?? UNCATEGORISED
   const duration = (t: Tag) => sources.find((s) => s.id === t.sourceId)?.duration ?? 0
   if (tags.length === 0) return <p className="rounded-xl border border-dashed border-neutral-800 p-4 text-center text-xs text-neutral-500">No tagged moments yet. Play the match and tap a category as things happen.</p>
@@ -81,6 +83,8 @@ export function TagList({ tags, categories, players, sources, selectedId, curren
                     title="Plays the clip (with freezes and slow motion) while you talk">
                     {recordingId === t.id ? "■ Stop recording" : t.commentary ? "🎙 Re-record voice-over" : "🎙 Record voice-over"}
                   </button>
+                  {viewZoom && <button type="button" onClick={() => onChange({ ...t, zoom: viewZoom })} className={small} title="The video zooms in like this for the whole clip">🔍 Use this zoom ({viewZoom.scale.toFixed(1)}×)</button>}
+                  {t.zoom && <button type="button" onClick={() => onChange({ ...t, zoom: undefined })} className={`${small} text-neutral-400`}>Remove zoom ({t.zoom.scale.toFixed(1)}×)</button>}
                   {t.commentary && recordingId !== t.id && <button type="button" onClick={() => onRemoveCommentary(t)} className={`${small} text-neutral-400`}>Remove voice-over ({Math.round(t.commentary.seconds)}s)</button>}
                 </div>
               </div>

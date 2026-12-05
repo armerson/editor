@@ -203,6 +203,21 @@ Drawings are SVG on a 1600×900 frame with points stored 0–1 (`DrawingLayer.ts
 
 The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `clipPieces` (tested) turn moments into play/freeze pieces, and the same composition is used for the preview and the export. Verified: a 10 s clip with a 3 s freeze and a 2.5 s title exported at exactly 15.5 s, holding on the right frame with the arrow in place.
 
+### Improvements after phase 5 (ideas from Hudl, LongoMatch, Kinovea)
+
+- **Zoom and pan** (`view.ts`, tested): pinch, scroll wheel or −/+ up to 4×,
+  drag to move around (tap still plays/pauses). Drawings sit inside the
+  zoomed layer, so they stay on target and can be drawn while zoomed.
+  "Use this zoom" saves it on a clip; the exported video zooms the same way
+  (same CSS in `AnalysisReel`), checked frame against editor.
+- **Lanes**: one row per category under the player, showing where moments
+  cluster; tap a block to open it, a name to filter, the row to seek.
+- **Exact frames**: the real frame rate is measured during playback
+  (`requestVideoFrameCallback`; 23.976–60 fps snapped to standard rates) and
+  shown beside the time; frame steps land in the middle of the right frame;
+  freezes snap to a frame; coaching playback checks every frame instead of
+  four times a second.
+
 ### Tests and checks
 
 48 unit tests in `Editor/src` (clip timing, freeze/slow-motion pieces,
@@ -215,10 +230,7 @@ phone**: do that before telling coaches it's ready.
 
 ### Limitations
 
-- Frame steps assume 30 fps (most phone and Veo footage); 25/50 fps footage
-  steps slightly unevenly.
-- Coaching playback in the editor checks freezes about four times a second;
-  the exported video is frame-exact.
+- Frame rate is measured once the video has played for a moment (until then 30 fps is assumed); browsers without `requestVideoFrameCallback` (older Firefox) keep 30 fps.
 - Drawings are positioned by hand and stay still (no keyframes or tracking).
 - Voice-over is recorded per clip in one take (re-record to change it).
 - Very long full-match files may be slow to keep on a phone; trimming in Veo
@@ -229,7 +241,7 @@ phone**: do that before telling coaches it's ready.
 
 ### Future opportunities
 
-Keyframed drawings that follow a player; frame-rate detection; voice-over
+Keyframed drawings that follow a player; side-by-side compare; voice-over
 editing; sharing a review link inside ClubOS with permissions; importing
 Veo's own event export directly once its format is published; reading
 squads straight from ClubOS with the coach's permission.

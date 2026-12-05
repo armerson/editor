@@ -11,8 +11,10 @@ import {
 } from "./model"
 import { audioKey, deleteAnalysis, listAnalyses, loadAnalysis, loadAnalysisById, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
 import { ReviewPanel } from "./ReviewPanel"
+import { LaneTimeline } from "./LaneTimeline"
 import { applyContext, detectImport, importEvents, type EventsFile, type MatchContext } from "./interop"
 import { reportJson } from "./summary"
+import { NO_ZOOM, isZoomed, snapToFrame, type Zoom } from "./view"
 import { PlaylistPanel } from "./PlaylistPanel"
 import { ExportPanel } from "./ExportPanel"
 import { buildReel, type ReelItem } from "./render/buildReel"
@@ -59,6 +61,7 @@ export function AnalysisWorkspace({ active }: Props) {
   const importInput = useRef<HTMLInputElement | null>(null)
   const dataInput = useRef<HTMLInputElement | null>(null)
   const [kickoff, setKickoff] = useState(0)
+  const [viewZoom, setViewZoom] = useState<Zoom>(NO_ZOOM)
   const clipEnd = useRef<number | null>(null)
   // Drawing
   const [drawOpen, setDrawOpen] = useState(false)
@@ -146,11 +149,13 @@ export function AnalysisWorkspace({ active }: Props) {
 
   function selectTag(t: Tag) {
     setSelectedId((cur) => (cur === t.id ? null : t.id))
+    if (t.zoom) setViewZoom(t.zoom)
     if (t.sourceId !== activeSourceId) setActiveSourceId(t.sourceId)
     window.setTimeout(() => player.current?.seek(t.time), t.sourceId !== activeSourceId ? 300 : 0)
   }
 
   function playClip(t: Tag, withVoice = true) {
+    setViewZoom(t.zoom ?? NO_ZOOM)
     liveAudio.current?.pause()
     const url = withVoice && t.commentary ? audioUrls[t.commentary.id] : undefined
     if (url) { liveAudio.current = new Audio(url); void liveAudio.current.play().catch(() => {}) }
@@ -308,7 +313,7 @@ export function AnalysisWorkspace({ active }: Props) {
     const end = s === "clip" ? (tagHere?.end ?? selectedDrawing.start + 8) : selectedDrawing.start + s
     setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, end } : d)))
   }
-  const addFreeze = () => { if (!activeSourceId) return; update((p) => ({ ...p, freezes: [...p.freezes.filter((f) => !(f.sourceId === activeSourceId && Math.abs(f.time - time) < 0.2)), { id: crypto.randomUUID(), sourceId: activeSourceId, time, seconds: 3 }] })); say(`Freeze for 3 s at ${formatClock(time, true)}`) }
+  const addFreeze = () => { if (!activeSourceId) return; update((p) => ({ ...p, freezes: [...p.freezes.filter((f) => !(f.sourceId === activeSourceId && Math.abs(f.time - time) < 0.2)), { id: crypto.randomUUID(), sourceId: activeSourceId, time: source?.fps ? snapToFrame(time, source.fps) + 0.5 / source.fps : time, seconds: 3 }] })); say(`Freeze for 3 s at ${formatClock(time, true)}`) }
   const addSlowMo = () => { if (!activeSourceId) return; update((p) => ({ ...p, slowMos: [...p.slowMos, { id: crypto.randomUUID(), sourceId: activeSourceId, start: time, end: time + 3, rate: 0.5 }] })); say(`Slow motion from ${formatClock(time, true)} for 3 s`) }
 
   // Keyboard: space, ←/→, , and . (frames), 1–9 tag, F fullscreen, [ ] clip bounds.
@@ -433,7 +438,7 @@ export function AnalysisWorkspace({ active }: Props) {
           <input value={project.title} onChange={(e) => update((p) => ({ ...p, title: e.target.value }))} aria-label="Analysis name"
             className="min-w-0 flex-1 border-0 border-b border-transparent bg-transparent text-sm font-semibold text-neutral-200 focus:border-neutral-600 focus:outline-none" />
           {project.sources.length > 1 && (
-            <select value={activeSourceId ?? ""} onChange={(e) => setActiveSourceId(e.target.value)} aria-label="Video"
+            <select value={activeSourceId ?? ""} onChange={(e) => { setActiveSourceId(e.target.value); setViewZoom(NO_ZOOM) }} aria-label="Video"
               className="max-w-[45%] rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200">
               {project.sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
@@ -449,7 +454,8 @@ export function AnalysisWorkspace({ active }: Props) {
           </div>
         )}
 
-        <Player ref={player} src={src}
+        <Player ref={player} src={src} zoom={viewZoom} onZoom={setViewZoom} gestures={!drawOpen} fps={source?.fps}
+          onFps={(fps) => { const id = activeSourceId; if (id) update((p) => ({ ...p, sources: p.sources.map((x) => (x.id === id ? { ...x, fps } : x)) })) }}
           markers={[...markers,
             ...project.freezes.filter((f) => f.sourceId === activeSourceId).map((f) => ({ id: `freeze:${f.id}`, time: f.time, color: "#e0f2fe", label: `Freeze ${f.seconds}s at ${formatClock(f.time)}` })),
             ...project.slowMos.filter((m) => m.sourceId === activeSourceId).map((m) => ({ id: `slow:${m.id}`, time: m.start, color: "#67e8f9", label: `Slow motion at ${formatClock(m.start)}` }))]}
@@ -473,6 +479,13 @@ export function AnalysisWorkspace({ active }: Props) {
             </button>
           } />
 
+        {source && (
+          <LaneTimeline tags={project.tags.filter((t) => t.sourceId === source.id)} categories={project.categories} duration={source.duration} time={time}
+            selectedId={selectedId} filter={filterCats}
+            onSelect={(t) => { setPanel("moments"); selectTag(t) }}
+            onToggle={(id) => setFilterCats((f) => (f.length === 1 && f[0] === id ? [] : [id]))}
+            onSeek={(t) => player.current?.seek(t)} />
+        )}
         {source && (
           <DrawToolbar open={drawOpen} onToggle={() => openDrawing(!drawOpen)} tool={tool} setTool={(t) => { setTool(t); if (t !== "select") setDrawSelected(null) }}
             color={color} setColor={(c) => { setColor(c); if (selectedDrawing) setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, color: c } : d))) }}
@@ -578,6 +591,7 @@ export function AnalysisWorkspace({ active }: Props) {
 
         <TagList tags={visibleTags} categories={project.categories} players={project.players} sources={project.sources}
           selectedId={selectedId} currentTime={time} onSelect={selectTag} onChange={changeTag} onDelete={deleteTag} onPlayClip={(t) => playClip(t)}
+          viewZoom={isZoomed(viewZoom) ? viewZoom : null}
           onAddToPlaylist={addToPlaylist} playlistName={activePlaylist?.name} recordingId={recordingId} onRecord={(t) => void startRecording(t)} onRemoveCommentary={removeCommentary} />
 
         <MoreOptions label="Analysis settings">

@@ -11,6 +11,8 @@ export type AnalysisSource = {
   /** File size in bytes: with the name, used to relink the right file. */
   size: number
   duration: number
+  /** Measured frame rate (e.g. 25 or 30), once known. */
+  fps?: number
 }
 
 export type Category = {
@@ -33,6 +35,8 @@ export type Tag = {
   players: string[]
   note: string
   createdAt: number
+  /** Zoom used for this clip in the video (scale and point, 0–1). */
+  zoom?: { scale: number; x: number; y: number }
   /** Recorded voice-over for this clip (audio kept on the device). */
   commentary?: { id: string; seconds: number }
 }

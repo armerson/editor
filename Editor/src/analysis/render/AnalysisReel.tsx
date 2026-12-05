@@ -6,6 +6,7 @@ import { AbsoluteFill, Freeze, Img, Sequence, interpolate, useCurrentFrame } fro
 import { Audio, Video } from "@remotion/media"
 import { DrawingLayer } from "../DrawingLayer"
 import { sourceTimeAt, visibleDrawings } from "../model"
+import { zoomStyle } from "../view"
 import { FADE_FRAMES, REEL_FPS, segmentFrames, type AnalysisReelProps, type ReelSegment } from "./buildReel"
 
 const font = "system-ui, -apple-system, sans-serif"
@@ -35,7 +36,9 @@ function Clip({ s, fade }: { s: ReelSegment; fade: boolean }) {
   const lens = s.pieces.map((p) => Math.max(1, Math.round((p.kind === "hold" ? p.seconds : (p.to - p.from) / p.rate) * REEL_FPS)))
   const starts = lens.map((_, i) => lens.slice(0, i).reduce((a, b) => a + b, 0))
   return (
-    <AbsoluteFill style={{ background: "#000", opacity }}>
+    <AbsoluteFill style={{ background: "#000", opacity, overflow: "hidden" }}>
+      {/* Same zoom CSS as the editor: video and drawings scale together. */}
+      <AbsoluteFill style={zoomStyle(s.zoom)}>
       {s.pieces.map((p, i) => {
         const len = lens[i]
         const from = starts[i]
@@ -53,6 +56,7 @@ function Clip({ s, fade }: { s: ReelSegment; fade: boolean }) {
         )
       })}
       <ClipDrawings s={s} />
+      </AbsoluteFill>
       {s.commentarySrc && <Audio src={s.commentarySrc} />}
       {s.category && (
         <div style={{ position: "absolute", left: 40, bottom: 36, display: "flex", alignItems: "center", gap: 14, padding: "10px 20px", borderRadius: 12, background: "rgba(0,0,0,0.6)", fontFamily: font }}>
