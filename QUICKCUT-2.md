@@ -197,11 +197,42 @@ size if missing.
 | 2 | Drawings (arrow, dashed run, curve with bend handle, player ring, spotlight with dimming, defensive line, shaded zone, pen, text, numbers; 7 colours; undo/redo incl. Ctrl+Z/Y; move, recolour, delete incl. Delete key; shown for 2/4/8 s or the whole clip), freeze frames (adjustable length), slow-motion stretches (0.5×/0.25×), "coaching playback" that plays them as they'll export | **Done** |
 | 3 | Voice-over per clip (records the mic while the clip plays with its freezes and slow motion; kept on the device), playlists (drag order, titles, notes, title cards, fade or cut), exact preview with Remotion's player, export on the device (720p/1080p; a playlist, a player's moments, the moments shown, or one clip) with drawings, freezes, slow motion, voice-over and club badge; annotated PNG stills | **Done** |
 | 4 | Review tab: counts of tagged moments by category (labelled as counts of the coach's tags, not automatic statistics), 1st/2nd half when half-time is set, positives and improvements, per player; coach's observations and training priorities kept separate; printable report, CSV (one row per moment) and structured JSON; "My analyses" list (several saved analyses, switch/delete; old single save migrated) | **Done** |
-| 5 | Optional ClubOS interfaces (fixtures, squads, Football Studio, Training Board, player reviews, Graphics Studio) and Veo/analysis data imports: documented JSON, no required sign-in | |
+| 5 | Documented formats and messages (`docs/INTEGRATIONS.md`): match details and squads (`quickcut.match-context.v1`, for ClubOS), events from Veo/spreadsheets/other tools (`quickcut.events.v1` or CSV, with a kick-off offset, category matching, de-duplication), review JSON/CSV and PNG stills out; `postMessage` bridge with separate per-site permissions for adding and reading; no sign-in or ClubOS dependency | **Done** |
 
 Drawings are SVG on a 1600×900 frame with points stored 0–1 (`DrawingLayer.tsx`, no hooks), so the exporter draws them with the same component. Keyframed movement and automatic tracking are not built (manual positioning, per the brief).
 
 The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `clipPieces` (tested) turn moments into play/freeze pieces, and the same composition is used for the preview and the export. Verified: a 10 s clip with a 3 s freeze and a 2.5 s title exported at exactly 15.5 s, holding on the right frame with the arrow in place.
+
+### Tests and checks
+
+48 unit tests in `Editor/src` (clip timing, freeze/slow-motion pieces,
+annotation positioning and hit-testing, drawing visibility, project
+persistence and migration, review counts and exports, imports), plus the
+Renderer and server suites. Browser runs (desktop and Android-sized
+Chromium) covered every phase end to end, including an exported coaching
+video checked frame by frame. **Not yet tested on a real iPhone or Android
+phone**: do that before telling coaches it's ready.
+
+### Limitations
+
+- Frame steps assume 30 fps (most phone and Veo footage); 25/50 fps footage
+  steps slightly unevenly.
+- Coaching playback in the editor checks freezes about four times a second;
+  the exported video is frame-exact.
+- Drawings are positioned by hand and stay still (no keyframes or tracking).
+- Voice-over is recorded per clip in one take (re-record to change it).
+- Very long full-match files may be slow to keep on a phone; trimming in Veo
+  first helps. Browsers may limit storage; "Free up space" protects anything
+  a saved analysis uses.
+- Embedded in an iframe on another site, browsers may give QuickCut separate
+  storage: open it in a window instead.
+
+### Future opportunities
+
+Keyframed drawings that follow a player; frame-rate detection; voice-over
+editing; sharing a review link inside ClubOS with permissions; importing
+Veo's own event export directly once its format is published; reading
+squads straight from ClubOS with the coach's permission.
 
 Keyboard: space play/pause · ←/→ 5 s (Shift: 1 s) · `,` `.` one frame ·
 1–9 tag · `[` `]` set the selected clip's start/end · F fullscreen.

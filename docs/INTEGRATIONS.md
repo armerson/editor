@@ -1,0 +1,109 @@
+# QuickCut integrations
+
+QuickCut works on its own: no account, no ClubOS sign-in, nothing uploaded.
+Other tools can optionally exchange **plain files** or **browser messages**
+with the Analysis workspace. Every message-based connection is approved by
+the coach, site by site. Video never leaves the device through these
+interfaces; only match details, tags, notes and player names do, and only
+when the coach allows it.
+
+Code: `Editor/src/analysis/interop.ts` (tested in `__tests__/interop.test.ts`).
+
+## 1. Files (Analysis → settings → "Import match details or events…")
+
+### Match details and squad: `quickcut.match-context.v1`
+
+For ClubOS fixtures, teams and player records.
+
+```json
+{
+  "format": "quickcut.match-context.v1",
+  "title": "U14s v Rivals",
+  "fixture": { "home": "Example FC", "away": "Rivals", "date": "2026-12-06", "competition": "League" },
+  "squad": [{ "name": "Sam", "number": 4 }, { "name": "Jo" }]
+}
+```
+
+Sets the analysis title (from `title`, or "home v away · date") and adds the
+squad to the player list (existing names are kept). For youth teams send
+first names only.
+
+### Events: `quickcut.events.v1`
+
+For Veo or other analysis exports, Football Studio and Training Board.
+
+```json
+{
+  "format": "quickcut.events.v1",
+  "video": "match.mp4",
+  "events": [
+    { "time": "12:34", "category": "Pressing", "players": ["Sam"], "note": "Trigger on the back pass" },
+    { "time": 1830.5, "category": "Goals and chances", "start": 1822, "end": 1836 }
+  ]
+}
+```
+
+- `time`: seconds or `m:ss` / `h:mm:ss`. If event times count from kick-off
+  rather than from the start of the video, the coach sets "Event times start
+  at … s of this video" (or taps "Use current time (kick-off)") first.
+- `category`: matched to an existing category by name (case and punctuation
+  ignored); unknown labels become new categories.
+- `start` / `end` (optional): the clip; otherwise the analysis's clip window
+  (default 5 s before and after) is used.
+- Events outside the video, or already tagged at the same time and category,
+  are skipped.
+
+A plain JSON array of the same event objects also works, and so does
+QuickCut's own review JSON (below), so analyses can be passed between coaches.
+
+### Events as CSV
+
+Any CSV with a header row and a time column, e.g. a Veo or spreadsheet
+export. Recognised headers (any case): time / timestamp / seconds /
+moment_seconds; category / tag / type / event / label; player / players
+(several separated by `;`); note / notes / comment / description; start / end.
+
+## 2. Files out (Analysis → Review / Export)
+
+| What | Format | For |
+| --- | --- | --- |
+| Review report | `quickcut-analysis-report` JSON: `countedFromTags` (counts of the coach's tags, never automatic statistics), `enteredByCoach` (observations, training priorities), `moments` | Player development reviews, ClubOS records |
+| Moments | CSV, one row per moment | Spreadsheets |
+| Analysis project | `.quickcut-analysis.json` (tags, notes, drawings, playlists; no video) | Another coach's QuickCut, backups |
+| Annotated still | PNG, 1600×900 | Graphics Studio, Football Studio tactical boards, Training Board drills |
+| Coaching video | MP4 (H.264 + AAC), 720p/1080p, made on the device | Sharing with players |
+
+## 3. Browser messages (for apps that open QuickCut)
+
+An app can open QuickCut in a window or iframe and talk to it with
+`window.postMessage`. When the Analysis workspace loads in a window opened by
+another page it sends `{ type: "quickcut:ready", version: 1 }` to the opener.
+
+| Message to QuickCut | What happens |
+| --- | --- |
+| `{ type: "quickcut:context", payload: <match-context.v1> }` | Adds match details and squad |
+| `{ type: "quickcut:events", payload: <events.v1>, offset?: seconds }` | Adds moments to the video on screen |
+| `{ type: "quickcut:get-report" }` | Replies `{ type: "quickcut:report", payload: <report JSON> }` to the sender |
+
+The first message from a site shows the coach a permission question naming
+the site; the answer is remembered on that device. Adding data and reading
+the review are separate permissions. Browsers may give an iframe on another
+site its own separate storage, so open QuickCut in a window (as below) to
+work with the coach's saved analyses. Messages from sites the
+coach refuses are ignored. Open QuickCut with `?workspace=analysis` to land
+in the Analysis workspace.
+
+```js
+const qc = window.open("https://<quickcut-address>/?workspace=analysis")
+window.addEventListener("message", (e) => {
+  if (e.data?.type === "quickcut:ready") qc.postMessage({ type: "quickcut:context", payload: context }, "*")
+  if (e.data?.type === "quickcut:report") saveReview(e.data.payload)
+})
+```
+
+## 4. Not included (by design)
+
+- No required ClubOS sign-in or dependency; QuickCut stays standalone.
+- No automatic player tracking or detected statistics: counts are only ever
+  of what the coach tagged, and are labelled that way.
+- No upload of footage or personal information to analytics services.

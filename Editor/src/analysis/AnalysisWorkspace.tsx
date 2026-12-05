@@ -11,6 +11,8 @@ import {
 } from "./model"
 import { audioKey, deleteAnalysis, listAnalyses, loadAnalysis, loadAnalysisById, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
 import { ReviewPanel } from "./ReviewPanel"
+import { applyContext, detectImport, importEvents, type EventsFile, type MatchContext } from "./interop"
+import { reportJson } from "./summary"
 import { PlaylistPanel } from "./PlaylistPanel"
 import { ExportPanel } from "./ExportPanel"
 import { buildReel, type ReelItem } from "./render/buildReel"
@@ -55,6 +57,8 @@ export function AnalysisWorkspace({ active }: Props) {
   const player = useRef<PlayerApi | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
   const importInput = useRef<HTMLInputElement | null>(null)
+  const dataInput = useRef<HTMLInputElement | null>(null)
+  const [kickoff, setKickoff] = useState(0)
   const clipEnd = useRef<number | null>(null)
   // Drawing
   const [drawOpen, setDrawOpen] = useState(false)
@@ -361,6 +365,55 @@ export function AnalysisWorkspace({ active }: Props) {
     say("Analysis opened. Add the match video if it asks to be relinked.")
   }
 
+  /** Match details (squad, fixture) or events (Veo/spreadsheet/other tools) into this analysis. */
+  async function importData(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    const d = detectImport(file.name, await file.text())
+    if (d.kind === "context") { update((p) => applyContext(p, d.data)); say("Match details and squad added") }
+    else if (d.kind === "events") {
+      if (!activeSourceId) { say("Add the match video first, then import its events"); return }
+      const { project: next, added } = importEvents(project, activeSourceId, d.events, kickoff)
+      update(() => next)
+      say(`Imported ${added} moment${added === 1 ? "" : "s"}${d.events.length > added ? ` (${d.events.length - added} skipped: duplicates or outside the video)` : ""}`)
+    } else say("That file isn't a format QuickCut knows (see the integrations guide)")
+  }
+
+  // Other apps (e.g. ClubOS) can send match details or events, or ask for the
+  // review, with window.postMessage. Each site is asked for permission first.
+  const bridge = useRef({ project, activeSourceId, kickoff, update, say })
+  bridge.current = { project, activeSourceId, kickoff, update, say }
+  useEffect(() => {
+    const KEY = "quickcut-allowed-origins"
+    const allowed = (): string[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? "[]") } catch { return [] } }
+    // Adding data and reading the review are separate permissions.
+    const ask = (origin: string, access: "add" | "read", what: string) => {
+      const grant = `${origin}|${access}`
+      if (allowed().includes(grant)) return true
+      if (!window.confirm(`${origin} wants to ${what}. Allow this site? (You can only undo this by clearing site data.)`)) return false
+      try { localStorage.setItem(KEY, JSON.stringify([...allowed(), grant])) } catch { /* private mode */ }
+      return true
+    }
+    const onMessage = (ev: MessageEvent) => {
+      const m = ev.data as { type?: string; payload?: unknown; offset?: number }
+      if (!m || typeof m.type !== "string" || !m.type.startsWith("quickcut:") || ev.origin === window.location.origin) return
+      const b = bridge.current
+      if (m.type === "quickcut:context" && ask(ev.origin, "add", "add match details, squads or tagged moments to your analysis")) {
+        b.update((p) => applyContext(p, m.payload as MatchContext)); b.say(`Match details received from ${ev.origin}`)
+      } else if (m.type === "quickcut:events" && b.activeSourceId && ask(ev.origin, "add", "add match details, squads or tagged moments to your analysis")) {
+        const f = m.payload as EventsFile
+        const r = importEvents(b.project, b.activeSourceId, Array.isArray(f?.events) ? f.events : [], typeof m.offset === "number" ? m.offset : b.kickoff)
+        b.update(() => r.project); b.say(`${r.added} moments received from ${ev.origin}`)
+      } else if (m.type === "quickcut:get-report" && ask(ev.origin, "read", "read your match review (tags, notes and player names, no video)")) {
+        (ev.source as Window | null)?.postMessage({ type: "quickcut:report", payload: reportJson(b.project) }, ev.origin)
+      }
+    }
+    window.addEventListener("message", onMessage)
+    window.opener?.postMessage({ type: "quickcut:ready", version: 1 }, "*")
+    return () => window.removeEventListener("message", onMessage)
+  }, [])
+
   function switchTo(p: AnalysisProject) {
     saveAnalysis(project)
     setUrls({}); setAudioUrls({}); setSelectedId(null); setDrawSelected(null); setPast([]); setFuture([])
@@ -372,6 +425,7 @@ export function AnalysisWorkspace({ active }: Props) {
     <div className="mx-auto w-full max-w-6xl p-3 pb-10 md:grid md:grid-cols-[minmax(0,1fr)_360px] md:items-start md:gap-6 md:p-5">
       <input ref={fileInput} type="file" accept="video/*" multiple className="hidden" onChange={(e) => void addVideos(e)} />
       <input ref={importInput} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void importProject(e)} />
+      <input ref={dataInput} type="file" accept="application/json,.json,text/csv,.csv" className="hidden" onChange={(e) => void importData(e)} />
 
       {/* Video and tagging */}
       <div className="md:sticky md:top-4">
@@ -559,6 +613,16 @@ export function AnalysisWorkspace({ active }: Props) {
               </select>
               <button type="button" onClick={() => { update((p) => addCategory(p, newCat.name, newCat.color)); setNewCat((n) => ({ ...n, name: "" })) }} className="rounded-md border border-neutral-700 px-2 py-1 text-xs hover:bg-neutral-800">Add</button>
             </div>
+          </div>
+          <div className="space-y-1.5 border-t border-neutral-800 pt-2.5">
+            <p className="text-xs text-neutral-300">Import from other tools</p>
+            <p className="text-[11px] text-neutral-500">Match details and squad (ClubOS), or events from Veo, a spreadsheet or another analysis tool (CSV or JSON). Imports only add; nothing is sent anywhere.</p>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-300">
+              Event times start at
+              <input type="number" min={0} step={1} value={kickoff} onChange={(e) => setKickoff(Math.max(0, Number(e.target.value) || 0))} className={num} aria-label="Video time of kick-off in seconds" /> s of this video
+              <button type="button" onClick={() => setKickoff(Math.round(time))} className="rounded-md border border-neutral-700 px-2 py-0.5 hover:bg-neutral-800">Use {formatClock(time)} (kick-off)</button>
+            </div>
+            <button type="button" onClick={() => dataInput.current?.click()} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs hover:bg-neutral-800">Import match details or events…</button>
           </div>
           <div className="border-t border-neutral-800 pt-2.5">
             <p className="mb-1 text-xs text-neutral-300">My analyses</p>
