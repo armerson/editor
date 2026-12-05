@@ -189,6 +189,9 @@ type ToolbarProps = {
   onSlowMo: () => void
   coaching: boolean
   setCoaching: (v: boolean) => void
+  /** Squad names, offered for name tags. */
+  players: string[]
+  onLabel: (text: string) => void
 }
 
 export function DrawToolbar(p: ToolbarProps) {
@@ -275,9 +278,19 @@ export function DrawToolbar(p: ToolbarProps) {
               )}
             </div>
           )}
+          {p.selected && (p.selected.kind === "circle" || p.selected.kind === "spotlight") && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-300">
+              <label htmlFor="name-tag">🏷 Name tag</label>
+              <input id="name-tag" list="name-tag-squad" value={p.selected.label ?? ""} onChange={(e) => p.onLabel(e.target.value.slice(0, 24))} placeholder="e.g. #7 Josh"
+                className="w-32 rounded-md border border-neutral-700 bg-neutral-800 px-2 py-1 text-[11px] text-white placeholder-neutral-500" />
+              <datalist id="name-tag-squad">{p.players.map((n) => <option key={n} value={n} />)}</datalist>
+              {p.players.slice(0, 6).map((n) => <button key={n} type="button" onClick={() => p.onLabel(n)} className={chip}>{n}</button>)}
+              {p.selected.label && <button type="button" onClick={() => p.onLabel("")} className={`${chip} text-neutral-400`}>Remove</button>}
+            </div>
+          )}
           {p.selected ? (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-300">
-              Selected {p.selected.kind}: show for
+              Selected {KIND_NAMES[p.selected.kind] ?? p.selected.kind}: show for
               {[2, 4, 8].map((s) => <button key={s} type="button" onClick={() => p.onShowFor(s)} className={chip}>{s}s</button>)}
               <button type="button" onClick={() => p.onShowFor("clip")} className={chip}>whole clip</button>
               <button type="button" onClick={p.onDelete} className={`${chip} border-red-900 text-red-400`}>Delete</button>
@@ -290,5 +303,7 @@ export function DrawToolbar(p: ToolbarProps) {
     </div>
   )
 }
+
+const KIND_NAMES: Partial<Record<DrawingKind, string>> = { circle: "player ring", dashed: "run", freehand: "drawing" }
 
 const chip = "rounded-md border border-neutral-700 px-2 py-1 text-[11px] text-neutral-200 hover:bg-neutral-800 disabled:opacity-40"

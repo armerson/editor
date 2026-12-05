@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { drawingAt, hitDrawing, newDrawing, newLink, resolveLinks, setKeyAt, traceKeyAt } from "../model"
+import { drawingAt, hitDrawing, newDrawing, newLink, resolveLinks, setKeyAt, traceKeyAt, withoutDrawings } from "../model"
 
 const ring = (x: number, y: number) => newDrawing("s", "circle", [{ x, y }, { x: x + 0.03, y }], "#facc15", 0)
 
@@ -33,5 +33,13 @@ describe("links between players", () => {
     const l = resolveLinks([a, b, newLink(a, b, "#fff", 0)])
     expect(hitDrawing(l, { x: 0.5, y: 0.5 })?.kind).toBe("link")
     expect(hitDrawing(l, { x: 0.7, y: 0.3 })).toBeUndefined()
+    // Tapping a player picks their ring, not the link that starts there.
+    expect(hitDrawing(l, { x: 0.2, y: 0.2 })?.id).toBe(a.id)
+  })
+  it("goes when either of its players is deleted", () => {
+    const a = ring(0.2, 0.5), b = ring(0.8, 0.6), c = ring(0.5, 0.5)
+    const all = [a, b, c, newLink(a, b, "#fff", 0), newLink(b, c, "#fff", 0)]
+    expect(withoutDrawings(all, [a.id]).map((d) => d.kind)).toEqual(["circle", "circle", "link"])
+    expect(withoutDrawings(all, [b.id]).map((d) => d.kind)).toEqual(["circle", "circle"])
   })
 })

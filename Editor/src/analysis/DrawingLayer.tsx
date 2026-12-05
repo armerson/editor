@@ -14,6 +14,20 @@ function arrowHead(tip: { x: number; y: number }, from: { x: number; y: number }
 }
 
 const STROKE = 7
+
+/** A broadcast-style name tag, centred under a player; top edge at `y`. */
+function NameTag({ x, y, text, color }: { x: number; y: number; text: string; color: string }) {
+  const w = Math.max(70, text.length * 19 + 34)
+  const top = Math.min(y, FRAME_H - 50)
+  const left = Math.min(Math.max(4, x - w / 2), FRAME_W - w - 4)
+  return (
+    <g style={{ filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
+      <rect x={left} y={top} width={w} height={44} rx={8} fill="rgba(10,10,10,0.82)" />
+      <rect x={left} y={top} width={8} height={44} rx={3} fill={color} />
+      <text x={left + w / 2 + 4} y={top + 31} textAnchor="middle" fill="#fff" fontSize={28} fontWeight={700} fontFamily="system-ui, -apple-system, sans-serif">{text}</text>
+    </g>
+  )
+}
 const shadow = "drop-shadow(0 2px 3px rgba(0,0,0,0.6))"
 
 export function Shape({ d, time = 0 }: { d: Drawing; time?: number }) {
@@ -64,6 +78,7 @@ export function Shape({ d, time = 0 }: { d: Drawing; time?: number }) {
       const spin = (time * 40) % 1000
       return (
         <g>
+          {d.label && <NameTag x={x} y={y + ry * 1.22 + 14} text={d.label} color={c} />}
           <defs>
             <radialGradient id={fill} cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor={c} stopOpacity={0.55} />
@@ -111,6 +126,7 @@ export function Shape({ d, time = 0 }: { d: Drawing; time?: number }) {
           </defs>
           <rect width={FRAME_W} height={FRAME_H} fill="black" fillOpacity={0.55} mask={`url(#${id})`} />
           <ellipse cx={pts[0].x} cy={pts[0].y} rx={rx} ry={rx * 1.15} fill="none" stroke={c} strokeWidth={4} strokeOpacity={0.9} />
+          {d.label && <NameTag x={pts[0].x} y={pts[0].y + rx * 1.15 + 14} text={d.label} color={c} />}
         </g>
       )
     }

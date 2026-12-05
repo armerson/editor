@@ -239,7 +239,15 @@ The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `cli
   another. The line joins them and follows both as they move (`links` on
   the drawing; `resolveLinks` places it each frame, in preview and export).
   It's hidden while either player isn't on screen, and is only tapped near
-  the line so it never blocks drawings underneath.
+  the line so it never blocks drawings underneath; a player under the
+  finger wins the tap over a link starting there. Deleting a player (or
+  "Clear these") also removes its links (`withoutDrawings`).
+- **Name tags**: a selected ring or spotlight can carry a name (`label`,
+  e.g. "#7 Josh"; squad names offered as chips), shown as a broadcast-style
+  tag under the player that moves with them, in preview and export.
+- **First-time tips** (`FirstTips.tsx`): a four-step "How it works" card on
+  the first visit to Analysis (remembered in localStorage); reopen it from
+  the "How it works" link.
 - **Player ring style**: broadcast-like (glow, gradient floor fill, crisp
   ring, white inner ring, slowly turning dashed outer ring driven by video
   time so the export matches).

@@ -4,10 +4,11 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import { Player, type PlayerApi } from "./Player"
 import { TagList } from "./TagList"
 import { DrawingLayer } from "./DrawingLayer"
+import { FirstTips } from "./FirstTips"
 import { DrawSurface, DrawToolbar, type Tool } from "./Telestrator"
 import {
   CATEGORY_COLOURS, DRAW_COLOURS, addCategory, createTag, crossedFreeze, filterTags, formatClock, matchSource, newProject, parseAnalysisProject, rateAt, removeCategory, setTagBound, visibleDrawings,
-  newPlaylist, drawingAt, hasKeyAt, removeKeyAt, resolveLinks, setKeyAt, traceKeyAt, type AnalysisProject, type AnalysisSource, type Drawing, type Playlist, type Tag,
+  newPlaylist, drawingAt, withoutDrawings, hasKeyAt, removeKeyAt, resolveLinks, setKeyAt, traceKeyAt, type AnalysisProject, type AnalysisSource, type Drawing, type Playlist, type Tag,
 } from "./model"
 import { audioKey, deleteAnalysis, listAnalyses, loadAnalysis, loadAnalysisById, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
 import { ReviewPanel } from "./ReviewPanel"
@@ -421,7 +422,7 @@ export function AnalysisWorkspace({ active }: Props) {
   const keys = useRef({ tag, selected, source, undo: () => {}, redo: () => {}, deleteDrawing: () => {} })
   keys.current = {
     tag, selected, source, undo, redo,
-    deleteDrawing: () => { if (drawOpen && drawSelected) { setDrawings(project.drawings.filter((d) => d.id !== drawSelected)); setDrawSelected(null) } },
+    deleteDrawing: () => { if (drawOpen && drawSelected) { setDrawings(withoutDrawings(project.drawings, [drawSelected])); setDrawSelected(null) } },
   }
   useEffect(() => {
     if (!active) return
@@ -545,6 +546,7 @@ export function AnalysisWorkspace({ active }: Props) {
             </select>
           )}
           <button type="button" onClick={() => fileInput.current?.click()} className="rounded-lg border border-neutral-700 px-2.5 py-1 text-xs text-neutral-200 hover:bg-neutral-800">+ Video</button>
+          <FirstTips />
         </div>
 
         {missing.length > 0 && (
@@ -598,8 +600,9 @@ export function AnalysisWorkspace({ active }: Props) {
           <DrawToolbar open={drawOpen} onToggle={() => openDrawing(!drawOpen)} tool={tool} setTool={(t) => { setTool(t); if (t !== "select") setDrawSelected(null) }}
             color={color} setColor={(c) => { setColor(c); if (selectedDrawing) setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, color: c } : d))) }}
             canUndo={past.length > 0} canRedo={future.length > 0} onUndo={undo} onRedo={redo}
-            selected={selectedDrawing} onDelete={() => { setDrawings(project.drawings.filter((d) => d.id !== drawSelected)); setDrawSelected(null) }}
-            onClear={() => { const ids = new Set(shown.map((d) => d.id)); if (ids.size) setDrawings(project.drawings.filter((d) => !ids.has(d.id))) }}
+            selected={selectedDrawing} onDelete={() => { if (drawSelected) setDrawings(withoutDrawings(project.drawings, [drawSelected])); setDrawSelected(null) }}
+            onClear={() => { if (shown.length) setDrawings(withoutDrawings(project.drawings, shown.map((d) => d.id))) }}
+            players={project.players} onLabel={(text) => { if (selectedDrawing) update((p) => ({ ...p, drawings: p.drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, label: text || undefined } : d)) })) }}
             onShowFor={showFor} onFollow={followSelected} onStopFollow={stopFollowing} onRemoveKey={removeKeyHere}
             tracing={tracing} onTraceToggle={toggleTrace} traceSpeed={traceSpeed} setTraceSpeed={setTraceSpeed}
             onStep={(s) => player.current?.skip(s)} auto={auto} onAutoFollow={() => void autoFollow()} onCancelAuto={() => autoAbort.current?.abort()} keyCount={selectedDrawing?.keys?.length ?? 0} atKey={!!selectedDrawing && hasKeyAt(selectedDrawing, time)}

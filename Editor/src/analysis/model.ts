@@ -106,6 +106,8 @@ export type Drawing = {
    * drawing glides; before the first and after the last it stays put.
    */
   keys?: { t: number; points: Point[] }[]
+  /** circle/spotlight: a name tag shown under the player (e.g. "#7 Josh"). */
+  label?: string
   /** link: the two player drawings (rings, spotlights, numbers) it joins. */
   links?: [string, string]
 }
@@ -158,12 +160,13 @@ function segmentDistance(p: Point, a: Point, b: Point) {
 /** The top-most visible drawing under a point, if any. */
 export function hitDrawing(drawings: Drawing[], p: Point): Drawing | undefined {
   for (let i = drawings.length - 1; i >= 0; i--) {
-    // A link covers a big box but is only a line: hit it near the line.
-    if (drawings[i].kind === "link") { if (drawings[i].points.length >= 2 && segmentDistance(p, drawings[i].points[0], drawings[i].points[1]) < 0.025) return drawings[i]; continue }
+    if (drawings[i].kind === "link") continue
     const b = drawingBounds(drawings[i])
     if (p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) return drawings[i]
   }
-  return undefined
+  // Links last (they start on their players, who should win the tap), and
+  // only near the line, as their box covers a big area.
+  return [...drawings].reverse().find((d) => d.kind === "link" && d.points.length >= 2 && segmentDistance(p, d.points[0], d.points[1]) < 0.025)
 }
 
 /** A freeze the playhead has just crossed (from `prev` to `now`), if any. */
@@ -403,6 +406,12 @@ export function resolveLinks(drawings: Drawing[]): Drawing[] {
     const a = drawings.find((x) => x.id === d.links![0]), b = drawings.find((x) => x.id === d.links![1])
     return a && b ? [{ ...d, points: [a.points[0], b.points[0]] }] : []
   })
+}
+
+/** Removes drawings, and any links that joined them to another player. */
+export function withoutDrawings(drawings: Drawing[], ids: Iterable<string>): Drawing[] {
+  const gone = new Set(ids)
+  return drawings.filter((d) => !gone.has(d.id) && !(d.links && d.links.some((id) => gone.has(id))))
 }
 
 export const hasKeyAt = (d: Drawing, time: number) => !!d.keys?.some((k) => Math.abs(k.t - time) <= KEY_SNAP)
