@@ -159,6 +159,36 @@ export type OutroCardData = {
   durationSeconds: number;
 };
 
+/** One player on the line-ups card. */
+export type LineupPlayer = { number?: string; name: string };
+
+/** Line-ups card, shown straight after the intro card. */
+export type LineupsCardData = {
+  home: LineupPlayer[];
+  away: LineupPlayer[];
+  /** e.g. "4-4-2", shown under each team name when set. */
+  homeFormation?: string;
+  awayFormation?: string;
+  durationSeconds: number;
+};
+
+/** One line of the match stats card; your team is home (left). */
+export type MatchStatRow = {
+  label: string;
+  home: number;
+  away: number;
+  /** Shown after the number, e.g. "%" or " km". */
+  unit?: string;
+};
+
+/** Match stats card, shown just before the outro card. */
+export type MatchStatsCardData = {
+  rows: MatchStatRow[];
+  /** Small credit line, e.g. "Stats: Veo". */
+  source?: string;
+  durationSeconds: number;
+};
+
 /** Full highlight reel input — matches editor export shape */
 export type HighlightReelData = {
   /**
@@ -171,6 +201,10 @@ export type HighlightReelData = {
   intro: IntroCardData;
   /** Outro card shown last */
   outro?: OutroCardData;
+  /** Line-ups card after the intro card (optional). */
+  lineups?: LineupsCardData;
+  /** Match stats card before the outro card (optional). */
+  stats?: MatchStatsCardData;
   /** Ordered list of video clips */
   clips: ClipData[];
   /** Goal events (used for cumulative scoreboard) */

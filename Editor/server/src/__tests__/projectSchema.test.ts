@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest"
+import { ProjectSchema } from "../projectSchema"
+
+const base = {
+  version: 1,
+  projectTitle: "t",
+  clips: [{ id: "a", name: "a.mp4", src: "https://x/a.mp4", duration: 10, trimStart: 0, trimEnd: 5, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true }],
+  intro: { teamName: "Home", opponent: "Away", matchDate: "", ageGroup: "", durationSeconds: 3 },
+  scoreboard: { homeTeamName: "Home", awayTeamName: "Away", homeScore: 0, awayScore: 0, style: "broadcast", accentColor: "#123456" },
+  goals: [{ id: "g", clipId: "a", timeInClip: 2, side: "home", scorerName: "Sam", replay: true }],
+  music: { musicFileName: "", musicVolume: 1, musicStartInReel: 0, musicStartInTrack: 0, musicEndInReel: "", fadeOutDuration: 1, clipAudioOn: true },
+  replay: { slowMotion: false },
+  credit: true,
+  lineups: { enabled: true, home: [{ number: "7", name: "Sam" }], away: [] },
+  stats: { enabled: true, rows: [{ label: "Shots", home: 5, away: 3 }] },
+}
+
+describe("project schema", () => {
+  it("keeps every field the renderer reads, so server renders match the device", () => {
+    const parsed = ProjectSchema.safeParse(base)
+    expect(parsed.success).toBe(true)
+    const p = parsed.data!
+    expect(p.scoreboard).toMatchObject({ style: "broadcast", accentColor: "#123456" })
+    expect(p.goals[0].replay).toBe(true)
+    expect(p.replay).toEqual({ slowMotion: false })
+    expect(p.credit).toBe(true)
+    expect(p.lineups).toEqual(base.lineups)
+    expect(p.stats).toEqual(base.stats)
+  })
+})

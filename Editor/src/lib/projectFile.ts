@@ -1,6 +1,7 @@
 // Turning the editor's state into the saved / rendered project JSON, and back.
 import type { ProjectJson } from "../../../Renderer/src/data/projectAdapter"
 import type { AspectRatioPreset, Clip, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "../types"
+import { lineupsForProject, statsForProject, type LineupsState, type StatsState } from "./matchCards"
 
 export const DEFAULT_INTRO: IntroData = {
   teamName: "",
@@ -44,6 +45,10 @@ export type EditorState = {
   replaySlowMotion: boolean
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
+  /** Line-ups card after the intro. */
+  lineups?: LineupsState
+  /** Match stats card before the outro. */
+  stats?: StatsState
 }
 
 /**
@@ -124,6 +129,8 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
     transitions: s.clips.map(() => ({ type: "cut", durationSeconds: 0 })),
     replay: { slowMotion: s.replaySlowMotion },
     credit: s.credit ?? false,
+    ...(s.lineups ? { lineups: lineupsForProject(s.lineups) } : {}),
+    ...(s.stats ? { stats: statsForProject(s.stats) } : {}),
   }
 }
 

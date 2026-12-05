@@ -2,10 +2,9 @@ import React from 'react';
 import { AbsoluteFill, Img, Sequence, Audio, useCurrentFrame, useVideoConfig, interpolate } from 'remotion';
 import { Audio as BrowserAudio } from '@remotion/media';
 import type { GoalEvent, HighlightReelData } from '../types/reel';
-import { IntroCard } from '../components/IntroCard';
-import { OutroCard } from '../components/OutroCard';
 import { ClipSegment } from '../components/ClipSegment';
 import { ScoreboardOverlay } from '../components/ScoreboardOverlay';
+import { cardFrames, IntroSlot, OutroSlot } from '../components/CardSlots';
 import { LowerThirdsOverlay } from '../components/LowerThirdsOverlay';
 import {
   getClipDurationSeconds,
@@ -236,24 +235,23 @@ const MusicTrack: React.FC<{
 
 export function getHighlightReelDurationInFrames(props: HighlightReelProps): number {
   const fps = props.fps ?? FPS;
-  let total = 0;
-  // durationSeconds === 0 means the intro was disabled by the editor.
-  const introDuration = props.intro?.durationSeconds ?? 3;
-  if (introDuration > 0) total += Math.ceil(introDuration * fps);
+  // Intro slot = intro card + line-ups; outro slot = match stats + outro card.
+  const slots = cardFrames(props, fps);
+  let total = slots.intro;
   const clips = (props.clips ?? []).filter((c) => c.src?.trim());
   for (const clip of clips) {
     total += Math.ceil(getClipDurationSeconds(clip) * fps);
   }
-  const outroDuration = props.outro?.durationSeconds ?? 0;
-  if (outroDuration > 0) total += Math.ceil(outroDuration * fps);
+  total += slots.outro;
   return total;
 }
 
 export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
   const frame = useCurrentFrame();
   const fps = props.fps ?? FPS;
-  const introDuration = props.intro?.durationSeconds ?? 3;
-  const introDurationFrames = introDuration > 0 ? Math.ceil(introDuration * fps) : 0;
+  const slots = cardFrames(props, fps);
+  // The whole intro slot (intro card + line-ups) sits before the match clips.
+  const introDurationFrames = slots.intro;
 
   const allClips = props.clips ?? [];
   const clips = allClips.filter((c) => c.src?.trim());
@@ -263,8 +261,7 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
   const normalClips = clips.filter(c => !c.role || c.role === 'normal');
   const outroRoleClips = clips.filter(c => c.role === 'outro');
 
-  const outroSeconds = props.outro?.durationSeconds ?? 0;
-  const outroDurationFrames = outroSeconds > 0 ? Math.ceil(outroSeconds * fps) : 0;
+  const outroDurationFrames = slots.outro;
 
   // Build clip start frames using the shared helper (mirrors App.tsx reelClipStartTimes).
   const { allOrderedClips, clipStartFrames, normalClipsStartFrame } = buildClipStartFrames({
@@ -362,7 +359,7 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
       {/* Intro card — placed after intro-role clips (or at 0 if none) */}
       {introDurationFrames > 0 && (
         <Sequence from={introCardStartFrame} durationInFrames={introDurationFrames} name="Intro">
-          <IntroCard {...props.intro} durationFrames={introDurationFrames} fps={fps} />
+          <IntroSlot data={props} fps={fps} />
         </Sequence>
       )}
 
@@ -428,25 +425,13 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
         ) : null;
       })()}
 
-      {/* Outro card — shown after normal clips, before outro-role clips */}
-      {props.outro && props.outro.durationSeconds > 0 && (() => {
-        const outroDurFrames = Math.ceil(props.outro.durationSeconds * fps);
+      {/* Outro slot (match stats + outro card) — after normal clips, before outro-role clips */}
+      {outroDurationFrames > 0 && (() => {
         const normalClipsFrames = normalClips.reduce((s, c) => s + Math.ceil(getClipDurationSeconds(c) * fps), 0);
         const outroStartFrame = introRoleClipFrames + introDurationFrames + normalClipsFrames;
         return (
-          <Sequence from={outroStartFrame} durationInFrames={outroDurFrames} name="Outro">
-            <OutroCard
-              finalScore={props.outro.finalScore}
-              sponsorLogoUrls={props.outro.sponsorLogoUrls}
-              durationSeconds={props.outro.durationSeconds}
-              durationFrames={outroDurFrames}
-              fps={fps}
-              homeTeam={props.intro?.title}
-              opponent={props.intro?.opponent}
-              homeBadgeUrl={props.intro?.homeBadgeUrl ?? props.intro?.imageUrl}
-              awayBadgeUrl={props.intro?.awayBadgeUrl}
-              credit={props.credit}
-            />
+          <Sequence from={outroStartFrame} durationInFrames={outroDurationFrames} name="Outro">
+            <OutroSlot data={props} fps={fps} />
           </Sequence>
         );
       })()}
