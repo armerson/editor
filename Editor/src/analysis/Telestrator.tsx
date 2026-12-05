@@ -186,7 +186,7 @@ export function DrawToolbar(p: ToolbarProps) {
             <div className="space-y-1.5 rounded-lg border border-yellow-700/40 bg-yellow-500/5 p-2 text-[11px] text-neutral-300">
               {p.keyCount === 0 ? (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className={`${chip} border-yellow-500 bg-yellow-500 font-semibold text-black`}>🤖 Auto-follow</button>
+                  <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400 disabled:opacity-40">🤖 Auto-follow this player</button>
                   <button type="button" onClick={p.onFollow} className={`${chip} border-yellow-600 text-yellow-300`}>🎯 Follow by hand</button>
                   <span className="text-neutral-500">Makes it move with the player. Auto-follow tracks them for you; fix any slips by dragging.</span>
                 </div>

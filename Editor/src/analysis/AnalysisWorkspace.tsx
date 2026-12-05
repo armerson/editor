@@ -517,7 +517,11 @@ export function AnalysisWorkspace({ active }: Props) {
             <DrawingLayer drawings={shown} selectedId={drawOpen ? drawSelected : null} />
             {drawOpen && activeSourceId && (
               <DrawSurface sourceId={activeSourceId} time={time} tool={tool} color={color} visible={shown} selectedId={drawSelected}
-                onSelect={setDrawSelected} onAdd={(d) => setDrawings([...project.drawings, d])} onChange={changeDrawing}
+                onSelect={setDrawSelected} onAdd={(d) => {
+                  setDrawings([...project.drawings, d])
+                  // A new ring (or spotlight, number, label) is selected straight away so "Auto-follow" shows.
+                  if (d.kind === "circle" || d.kind === "spotlight" || d.kind === "number" || d.kind === "text") setDrawSelected(d.id)
+                }} onChange={changeDrawing}
                 nextNumber={() => String(project.drawings.filter((d) => d.kind === "number" && d.sourceId === activeSourceId && d.start <= time + 0.01 && d.end >= time).length + 1)} />
             )}
           </>}
