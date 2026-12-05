@@ -173,6 +173,10 @@ export function DrawToolbar(p: ToolbarProps) {
               <button key={c} type="button" onClick={() => p.setColor(c)} aria-label={`Colour ${c}`} aria-pressed={p.color === c}
                 className={`h-6 w-6 rounded-full border-2 ${p.color === c ? "border-white" : "border-neutral-700"}`} style={{ background: c }} />
             ))}
+            <label className="relative h-6 w-6 cursor-pointer overflow-hidden rounded-full border-2 border-dashed border-neutral-500" title="Any colour (e.g. a team's kit)"
+              style={{ background: DRAW_COLOURS.includes(p.color) ? "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" : p.color }}>
+              <input type="color" value={p.color} onChange={(e) => p.setColor(e.target.value)} aria-label="Any colour" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+            </label>
             <span className="mx-1 h-5 w-px bg-neutral-700" />
             <button type="button" disabled={!p.canUndo} onClick={p.onUndo} className={chip} aria-label="Undo">↶ Undo</button>
             <button type="button" disabled={!p.canRedo} onClick={p.onRedo} className={chip} aria-label="Redo">↷ Redo</button>

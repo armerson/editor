@@ -111,7 +111,7 @@ export type Drawing = {
 export type Freeze = { id: string; sourceId: string; time: number; seconds: number }
 export type SlowMo = { id: string; sourceId: string; start: number; end: number; rate: number }
 
-export const DRAW_COLOURS = ["#facc15", "#ffffff", "#ef4444", "#3b82f6", "#22c55e", "#f97316", "#000000"]
+export const DRAW_COLOURS = ["#facc15", "#ffffff", "#ef4444", "#3b82f6", "#22c55e", "#f97316", "#a855f7", "#ec4899", "#06b6d4", "#000000"]
 
 /** How long a new drawing stays up once the video plays on (seconds). */
 export const DEFAULT_DRAWING_SECONDS = 4
