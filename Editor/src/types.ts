@@ -1,4 +1,14 @@
-import type { ScoreboardStyle } from "../../Renderer/src/types/reel"
+import type { CardBackgroundStyle, ScoreboardStyle } from "../../Renderer/src/types/reel"
+
+/** Background behind the intro, line-ups, stats and outro cards. */
+export type CardBackgroundState = {
+  style: CardBackgroundStyle
+  color: string
+  /** data: (picked on this device) or https: address; "" when none. */
+  imageUrl: string
+  dim: number
+}
+export const DEFAULT_CARD_BACKGROUND: CardBackgroundState = { style: "dark", color: "", imageUrl: "", dim: 0.65 }
 // ── Core domain types ─────────────────────────────────────────────────────────
 
 /** Controls whether a clip shows scoreboard/scorer/goal overlay. */
@@ -101,6 +111,8 @@ export type ProjectData = {
   lineups?: unknown
   /** Match stats card (see lib/matchCards.ts statsForProject). */
   stats?: unknown
+  /** Background behind the cards (cardBackgroundFromProject reads it). */
+  cardBackground?: unknown
   lowerThird?: {
     defaultShowScoreboard: boolean
     defaultShowScorerAfterGoal: boolean
@@ -138,6 +150,7 @@ export type ClubProfile = {
   scoreboardHomeTeamName: string
   scoreboardStyle?: ScoreboardStyle
   scoreboardAccent?: string
+  cardBackground?: CardBackgroundState
   // Outro
   outroEnabled: boolean
   sponsorLogoUrls: string[]

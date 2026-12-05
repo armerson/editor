@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildDeviceProject, buildProjectSnapshot, DEFAULT_INTRO, DEFAULT_OUTRO, parseProject, safeFileName, shareCaption, type EditorState } from "../projectFile"
+import { buildDeviceProject, buildProjectSnapshot, cardBackgroundFromProject, DEFAULT_INTRO, DEFAULT_OUTRO, parseProject, safeFileName, shareCaption, type EditorState } from "../projectFile"
 
 const state = (over: Partial<EditorState> = {}): EditorState => ({
   projectTitle: "Cup Final!",
@@ -60,6 +60,16 @@ describe("uploads and replays", () => {
     const snap = buildProjectSnapshot(state({ scoreboard: { homeTeamName: "Home", awayTeamName: "Away", homeScore: 0, awayScore: 0, style: "minimal", accentColor: "#123456" } }))
     expect(snap.scoreboard).toMatchObject({ style: "minimal", accentColor: "#123456" })
     expect(buildProjectSnapshot(state()).scoreboard.style).toBeUndefined()
+  })
+
+  it("saves the card background, keeping only lasting photo addresses", () => {
+    const bg = (b: object) => buildProjectSnapshot(state({ cardBackground: { style: "dark", color: "", imageUrl: "", dim: 0.65, ...b } } as never)).cardBackground
+    expect(bg({ style: "colour", color: "#2547c6" })).toEqual({ style: "colour", color: "#2547c6" })
+    expect(bg({ style: "photo", imageUrl: "data:image/webp;base64,AA", dim: 0.5 })).toEqual({ style: "photo", imageUrl: "data:image/webp;base64,AA", dim: 0.5 })
+    expect(bg({ style: "photo", imageUrl: "blob:http://x/1" })).toBeUndefined()
+    expect(bg({ style: "dark" })).toBeUndefined()
+    expect(cardBackgroundFromProject({ style: "photo", imageUrl: "data:image/webp;base64,AA", dim: 0.5 })).toMatchObject({ style: "photo", dim: 0.5 })
+    expect(cardBackgroundFromProject(undefined).style).toBe("dark")
   })
 
   it("saves the replay setting", () => {

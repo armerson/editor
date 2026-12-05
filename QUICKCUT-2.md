@@ -152,6 +152,13 @@ renderer is not removed until local rendering has been proven.
 - Server fallback fix: the render server's schema dropped fields it didn't
   list, so server renders lost goal replays, the QuickCut credit and the new
   fields. They're now in `Editor/server/src/projectSchema.ts` (tested).
+- **Card background** (Match → Card background): one background behind the
+  intro, line-ups, stats and outro: Dark (default; older projects unchanged),
+  Club colour (darkened gradient) or Photo (darkened, adjustable; stored as a
+  ~1600px WebP data URL in the project, so server renders need no upload).
+  Saved with club branding (`Renderer/src/components/CardBackground.tsx`).
+- Fix: in square and vertical the intro card's badges were sized for
+  landscape and ran off both sides; they now fit the frame width.
 - Not yet checked on a real phone.
 
 ## 2c. Simpler UI (agreed December 2026, done)

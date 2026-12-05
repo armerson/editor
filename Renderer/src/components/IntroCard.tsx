@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, Img, useCurrentFrame, interpolate, spring, useVideoConfig } from 'remotion';
-import type { IntroCardData } from '../types/reel';
+import type { CardBackgroundData, IntroCardData } from '../types/reel';
+import { CardBackground, hasCustomBackground } from './CardBackground';
 
 /** Frames for overall card fade-in / fade-out — dissolves into first clip. */
 const TRANSITION_FRAMES = 15;
@@ -22,6 +23,8 @@ type IntroCardProps = IntroCardData & {
    * Defaults to 30 when not provided (backward-compatible).
    */
   fps?: number;
+  /** Background shared with the other cards (default: dark). */
+  background?: CardBackgroundData;
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -93,14 +96,19 @@ export const IntroCard: React.FC<IntroCardProps> = ({
   ageGroup: ageGroupProp,
   competition,
   sponsorLogoUrl,
+  background,
 }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   // Scale relative to 1080p so the intro looks proportionally identical
   // across landscape (1920×1080), square (1080×1080) and vertical (1080×1920).
   const s = Math.min(width, height) / 1080;
-  const badgeSizePx = Math.round(480 * s);
-  const badgeContainerWidthPx = Math.round(560 * s);
+  // Each side is 560 wide at 1080p, but on a 1080-wide frame (square, vertical)
+  // two of those plus "VS", the gaps and padding don't fit, so cap each side at
+  // half of what's left. Landscape is unchanged.
+  const sideWidth = Math.min(560 * s, Math.max(200 * s, (width - 330 * s) / 2));
+  const badgeContainerWidthPx = Math.round(sideWidth);
+  const badgeSizePx = Math.round((sideWidth * 480) / 560);
 
   // ── Overall card fade-in/out ───────────────────────────────────────────────
   const cardOpacity = interpolate(
@@ -195,16 +203,20 @@ export const IntroCard: React.FC<IntroCardProps> = ({
         overflow: 'hidden',
       }}
     >
-      {/* Radial gradient spotlight */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background:
-            'radial-gradient(ellipse 72% 55% at 50% 46%, rgba(99,102,241,0.10) 0%, rgba(59,130,246,0.04) 40%, transparent 70%)',
-          pointerEvents: 'none',
-        }}
-      />
+      {/* Chosen background, or the original radial gradient spotlight */}
+      {hasCustomBackground(background) ? (
+        <CardBackground bg={background} />
+      ) : (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'radial-gradient(ellipse 72% 55% at 50% 46%, rgba(99,102,241,0.10) 0%, rgba(59,130,246,0.04) 40%, transparent 70%)',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
 
       {/* ── Team badge row ────────────────────────────────────────────────── */}
       <div

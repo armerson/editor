@@ -92,6 +92,8 @@ export const ProjectSchema = z.object({
   lineups: z.unknown().optional(),
   /** Match stats card (parseStats in Renderer/src/data/projectAdapter.ts). */
   stats: z.unknown().optional(),
+  /** Cards' background (parseCardBackground in Renderer/src/data/projectAdapter.ts). */
+  cardBackground: z.unknown().optional(),
 })
 
 export type Project = z.infer<typeof ProjectSchema>

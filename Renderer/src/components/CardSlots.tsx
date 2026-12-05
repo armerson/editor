@@ -11,7 +11,7 @@ import { LineupsCard, StatsCard } from './MatchCards';
 
 const frames = (seconds: number | undefined, fps: number) => (seconds && seconds > 0 ? Math.ceil(seconds * fps) : 0);
 
-type SlotData = Pick<HighlightReelData, 'intro' | 'outro' | 'lineups' | 'stats' | 'scoreboard' | 'credit'>;
+type SlotData = Pick<HighlightReelData, 'intro' | 'outro' | 'lineups' | 'stats' | 'scoreboard' | 'credit' | 'cardBackground'>;
 
 /** Frame lengths of each card, and of the two slots. Cards with nothing to show take no time. */
 export function cardFrames(data: Partial<SlotData>, fps: number) {
@@ -39,12 +39,12 @@ export const IntroSlot: React.FC<{ data: SlotData; fps: number }> = ({ data, fps
     <>
       {f.introCard > 0 && (
         <Sequence durationInFrames={f.introCard} name="Intro card">
-          <IntroCard {...data.intro} durationFrames={f.introCard} fps={fps} />
+          <IntroCard {...data.intro} durationFrames={f.introCard} fps={fps} background={data.cardBackground} />
         </Sequence>
       )}
       {f.lineups > 0 && (
         <Sequence from={f.introCard} durationInFrames={f.lineups} name="Line-ups">
-          <LineupsCard {...data.lineups!} {...teams(data)} durationFrames={f.lineups} />
+          <LineupsCard {...data.lineups!} {...teams(data)} durationFrames={f.lineups} background={data.cardBackground} />
         </Sequence>
       )}
     </>
@@ -58,7 +58,7 @@ export const OutroSlot: React.FC<{ data: SlotData; fps: number }> = ({ data, fps
     <>
       {f.stats > 0 && (
         <Sequence durationInFrames={f.stats} name="Match stats">
-          <StatsCard {...data.stats!} {...teams(data)} durationFrames={f.stats} />
+          <StatsCard {...data.stats!} {...teams(data)} durationFrames={f.stats} background={data.cardBackground} />
         </Sequence>
       )}
       {f.outroCard > 0 && data.outro && (
@@ -69,6 +69,7 @@ export const OutroSlot: React.FC<{ data: SlotData; fps: number }> = ({ data, fps
             durationSeconds={data.outro.durationSeconds}
             durationFrames={f.outroCard}
             fps={fps}
+            background={data.cardBackground}
             homeTeam={data.intro?.title}
             opponent={data.intro?.opponent}
             homeBadgeUrl={data.intro?.homeBadgeUrl ?? data.intro?.imageUrl}

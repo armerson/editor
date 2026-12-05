@@ -13,6 +13,7 @@ const base = {
   credit: true,
   lineups: { enabled: true, home: [{ number: "7", name: "Sam" }], away: [] },
   stats: { enabled: true, rows: [{ label: "Shots", home: 5, away: 3 }] },
+  cardBackground: { style: "photo", imageUrl: "data:image/webp;base64,AA", dim: 0.6 },
 }
 
 describe("project schema", () => {
@@ -26,5 +27,6 @@ describe("project schema", () => {
     expect(p.credit).toBe(true)
     expect(p.lineups).toEqual(base.lineups)
     expect(p.stats).toEqual(base.stats)
+    expect(p.cardBackground).toEqual(base.cardBackground)
   })
 })

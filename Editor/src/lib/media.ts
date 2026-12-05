@@ -79,7 +79,7 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, in
  * Shrinks an image to at most `maxSize` pixels and returns it as a data URL
  * (PNG keeps badge transparency). Small enough to store in the project.
  */
-export async function imageFileToDataUrl(file: File, maxSize = 400): Promise<string> {
+export async function imageFileToDataUrl(file: File, maxSize = 400, quality = 0.9): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -95,8 +95,10 @@ export async function imageFileToDataUrl(file: File, maxSize = 400): Promise<str
     const ctx = canvas.getContext("2d")
     if (!ctx) throw new Error("That image couldn't be read.")
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const webp = canvas.toDataURL("image/webp", 0.9)
-    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png")
+    const webp = canvas.toDataURL("image/webp", quality)
+    if (webp.startsWith("data:image/webp")) return webp
+    // No WebP (older Safari): photos as JPEG to stay small, logos as PNG to keep transparency.
+    return quality < 0.9 ? canvas.toDataURL("image/jpeg", quality) : canvas.toDataURL("image/png")
   } finally {
     URL.revokeObjectURL(url)
   }

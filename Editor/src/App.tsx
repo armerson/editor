@@ -7,11 +7,13 @@ import { RenderLimitError, getRenderStatus, startRender } from "./lib/renderApi"
 import { isFirebaseConfigured, uploadMediaToStorage } from "./firebase"
 import { idbSave, idbGet, idbDelete } from "./idb"
 import { validateProjectForExport } from "./lib/validateProject"
-import type { AspectRatioPreset, Clip, ClipRole, ClubProfile, GoalEvent, IntroData, OutroData, ProjectData, RenderState, ScoreboardData } from "./types"
+import type { AspectRatioPreset, CardBackgroundState, Clip, ClipRole, ClubProfile, GoalEvent, IntroData, OutroData, ProjectData, RenderState, ScoreboardData } from "./types"
+import { DEFAULT_CARD_BACKGROUND } from "./types"
 import { ClubProfilePanel } from "./components/ClubProfilePanel"
 import { useClubProfiles } from "./hooks/useClubProfiles"
 import { CardPreview, ScoreboardPreview } from "./components/ReelOverlays"
 import { LineupsPanel, StatsPanel } from "./components/MatchCardsPanels"
+import { CardBackgroundPanel } from "./components/CardBackgroundPanel"
 import { projectJsonToHighlightReelData } from "../../Renderer/src/data/projectAdapter"
 import { cardFrames } from "../../Renderer/src/components/CardSlots"
 import { DEFAULT_LINEUPS, DEFAULT_STATS, DEFAULT_STAT_ROWS, lineupsFromProject, statsFromProject, type LineupsState, type StatsState } from "./lib/matchCards"
@@ -34,6 +36,7 @@ import { buildReelPlan, clipAtReelTime, clipReelSeconds, isNormalRole, type Play
 import {
   DEFAULT_INTRO, DEFAULT_OUTRO, buildDeviceProject, buildProjectSnapshot, outroScore, parseProject,
   remoteOf, safeFileName, shareCaption, type EditorState, type MusicState,
+  cardBackgroundFromProject,
 } from "./lib/projectFile"
 import { formatTime } from "./lib/format"
 import { StepNav, type Step } from "./components/StepNav"
@@ -72,6 +75,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const setMusic = (patch: Partial<MusicState>) => setMusicState((m) => ({ ...m, ...patch }))
   const [projectTitle, setProjectTitle] = useState("Untitled Project")
   const [lineups, setLineups] = useState<LineupsState>(() => ({ ...DEFAULT_LINEUPS }))
+  const [cardBackground, setCardBackground] = useState<CardBackgroundState>(() => ({ ...DEFAULT_CARD_BACKGROUND }))
   const [stats, setStats] = useState<StatsState>(() => ({ ...DEFAULT_STATS, rows: DEFAULT_STAT_ROWS.map((r) => ({ ...r })) }))
   const [aspectRatio, setAspectRatio] = useState<AspectRatioPreset>("landscape")
   const [settings, setSettingsState] = useState<EditorSettings>(loadSettings)
@@ -101,7 +105,7 @@ export default function App({ active = true }: { active?: boolean }) {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
-  const imageTargetRef = useRef<{ kind: "badge"; side: "home" | "away" } | { kind: "sponsor"; index: number } | null>(null)
+  const imageTargetRef = useRef<{ kind: "badge"; side: "home" | "away" } | { kind: "sponsor"; index: number } | { kind: "background" } | null>(null)
   const musicInputRef = useRef<HTMLInputElement | null>(null)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
   const [playError, setPlayError] = useState<string | null>(null)
@@ -121,7 +125,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0 })
 
   // ── Derived ─────────────────────────────────────────────────────────────────
-  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, credit: settings.credit, lineups, stats }
+  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, credit: settings.credit, lineups, stats, cardBackground }
   const deviceProject = buildDeviceProject(editorState)
   // What the renderer will draw (intro, line-ups, stats, outro, scoreboard), for the preview.
   const reelData = projectJsonToHighlightReelData(deviceProject, { videoBasePath: "/" })
@@ -191,6 +195,7 @@ export default function App({ active = true }: { active?: boolean }) {
     setGoals(project.goals)
     setLineups(lineupsFromProject(project.lineups))
     setStats(statsFromProject(project.stats))
+    setCardBackground(cardBackgroundFromProject(project.cardBackground))
     if (project.replay) setSettings({ replaySlowMotion: project.replay.slowMotion })
     let track: MusicState["track"] = project.music.musicUrl ? { name: project.music.musicFileName || "Track", url: project.music.musicUrl } : null
     if (!track && project.music.musicFileName) {
@@ -261,7 +266,7 @@ export default function App({ active = true }: { active?: boolean }) {
     setAutoSaveStatus("pending")
     const tid = window.setTimeout(() => saveDraftRef.current(), 2000)
     return () => window.clearTimeout(tid)
-  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, lineups, stats, draftBanner])
+  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, lineups, stats, cardBackground, draftBanner])
   useEffect(() => {
     const onHide = () => saveDraftRef.current()
     window.addEventListener("pagehide", onHide)
@@ -304,6 +309,7 @@ export default function App({ active = true }: { active?: boolean }) {
       scoreboardHomeTeamName: scoreboard.homeTeamName,
       scoreboardStyle: scoreboard.style,
       scoreboardAccent: scoreboard.accentColor,
+      cardBackground,
       outroEnabled: outro.enabled,
       sponsorLogoUrls: outro.sponsorLogoUrls.filter(keep),
       outroDurationSeconds: outro.durationSeconds,
@@ -330,6 +336,8 @@ export default function App({ active = true }: { active?: boolean }) {
       ...(profile.scoreboardStyle ? { style: profile.scoreboardStyle } : {}),
       ...(profile.scoreboardAccent ? { accentColor: profile.scoreboardAccent } : {}),
     }))
+    // Older saved branding has no card background: keep the current one.
+    if (profile.cardBackground) setCardBackground(cardBackgroundFromProject(profile.cardBackground))
     setOutro((prev) => ({ ...prev, enabled: profile.outroEnabled, sponsorLogoUrls: profile.sponsorLogoUrls, durationSeconds: profile.outroDurationSeconds }))
     toast(`Branding "${profile.name}" applied`)
   }
@@ -524,8 +532,12 @@ export default function App({ active = true }: { active?: boolean }) {
     const target = imageTargetRef.current
     if (!file || !target) return
     try {
-      const url = await imageFileToDataUrl(file)
-      if (target.kind === "badge") {
+      // Backgrounds fill the frame, so keep more detail, but as a compact photo
+      // (they're saved inside the project and its autosave).
+      const url = target.kind === "background" ? await imageFileToDataUrl(file, 1600, 0.78) : await imageFileToDataUrl(file)
+      if (target.kind === "background") {
+        setCardBackground((prev) => ({ ...prev, style: "photo", imageUrl: url }))
+      } else if (target.kind === "badge") {
         const field = target.side === "home" ? "homeBadgeUrl" : "awayBadgeUrl"
         setIntro((prev) => { revokeIfBlobUrl(prev[field]); return { ...prev, [field]: url } })
       } else {
@@ -913,6 +925,11 @@ export default function App({ active = true }: { active?: boolean }) {
                 scoreboard={scoreboard} setScoreboard={setScoreboard} onPickBadge={(side) => pickImage({ kind: "badge", side })} />
               <LineupsPanel lineups={lineups} setLineups={setLineups} homeName={intro.teamName} awayName={intro.opponent} />
               <StatsPanel stats={stats} setStats={setStats} homeName={intro.teamName} awayName={intro.opponent} toast={toast} />
+              <CardBackgroundPanel background={cardBackground} setBackground={setCardBackground} suggestedColor={scoreboard.accentColor}
+                onPickPhoto={() => pickImage({ kind: "background" })}
+                preview={effectiveIntroDuration > 0 || effectiveOutroDuration > 0
+                  ? <CardPreview kind={effectiveIntroDuration > 0 ? "intro" : "outro"} data={reelData} presetId="landscape" playing={false} />
+                  : null} />
               <OutroPanel outro={outro} setOutro={setOutro} computedScore={computedScore}
                 preview={reelData.outro ? <CardPreview kind="outro" data={reelData} presetId="landscape" playing={false} /> : null}
                 onPickSponsor={(index) => pickImage({ kind: "sponsor", index })} onRemoveSponsor={handleRemoveSponsorLogo} />

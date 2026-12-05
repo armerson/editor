@@ -205,6 +205,8 @@ export type HighlightReelData = {
   lineups?: LineupsCardData;
   /** Match stats card before the outro card (optional). */
   stats?: MatchStatsCardData;
+  /** Background behind the intro, line-ups, stats and outro cards (default: dark). */
+  cardBackground?: CardBackgroundData;
   /** Ordered list of video clips */
   clips: ClipData[];
   /** Goal events (used for cumulative scoreboard) */
@@ -221,4 +223,20 @@ export type HighlightReelData = {
   replay?: { slowMotion?: boolean };
   /** Optional FPS override (default 30) */
   fps?: number;
+};
+
+/**
+ * Background shared by the intro, line-ups, stats and outro cards.
+ * 'dark' is the original look; 'colour' is a darkened club-colour gradient;
+ * 'photo' is a picture (a ground, a team photo) darkened so text stays readable.
+ */
+export type CardBackgroundStyle = 'dark' | 'colour' | 'photo';
+export type CardBackgroundData = {
+  style: CardBackgroundStyle;
+  /** #rrggbb, for 'colour'. */
+  color?: string;
+  /** data:, https: or (on the device) blob: address, for 'photo'. */
+  imageUrl?: string;
+  /** How much to darken a photo, 0.3–0.9 (default 0.65). */
+  dim?: number;
 };
