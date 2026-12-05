@@ -464,7 +464,13 @@ export default function App({ active = true }: { active?: boolean }) {
       const id = crypto.randomUUID()
       // Keep the file in this browser so the project survives a reload
       // (one at a time after the import, so it doesn't compete with playback).
-      saveQueue.current = saveQueue.current.then(() => idbSave(id, file)).catch((err) => console.error("[clips] couldn't store on device", err))
+      // Once stored, play from that copy: on Android the picked file can stop
+      // being readable later (e.g. after switching apps), which the browser
+      // reports as an unplayable format.
+      saveQueue.current = saveQueue.current
+        .then(() => idbSave(id, file))
+        .then(() => { void switchToStoredCopy(id) })
+        .catch((err) => console.error("[clips] couldn't store on device", err))
       setImporting({ done: ++done, total: files.length })
       const d = Math.max(0, duration)
       return { id, name: file.name, url: URL.createObjectURL(file), thumbnail, duration: d, trimStart: 0, trimEnd: d, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true, role: "normal", muteAudio: false }
@@ -474,6 +480,28 @@ export default function App({ active = true }: { active?: boolean }) {
     setImporting(null)
     toast(newClips.length === 1 ? "Clip added" : `${newClips.length} clips added in name order`)
   }
+
+  /** Point a clip at the copy kept in this browser. Its new address, or null if there is none. */
+  async function switchToStoredCopy(clipId: string, oldUrlIsDead = false): Promise<string | null> {
+    const stored = await idbGet(clipId).catch(() => undefined)
+    if (!stored) return null
+    const url = URL.createObjectURL(stored)
+    // (React applies this later, so nothing here can depend on it having run.
+    // If the clip was removed meanwhile, the address simply goes unused.)
+    setClips((prev) => prev.map((c) => {
+      if (c.id !== clipId) return c
+      // Only free the old address once it has failed: a video may still be reading it.
+      if (oldUrlIsDead) revokeIfBlobUrl(c.url)
+      else previousUrlsRef.current.set(c.url, clipId)
+      return { ...c, url }
+    }))
+    return url
+  }
+  // Addresses made from the stored copy after a playback error (if one of those
+  // fails too, the file really can't be played), and earlier addresses of
+  // clips now playing from the stored copy.
+  const recoveredRef = useRef(new Set<string>())
+  const previousUrlsRef = useRef(new Map<string, string>())
 
   const handleFilesSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
@@ -868,9 +896,34 @@ export default function App({ active = true }: { active?: boolean }) {
                   style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear" }}
                   onTimeUpdate={() => { if (activePrimaryRef.current === isPrimary) handleVideoTimeUpdate() }}
                   onError={(e) => {
-                    if (activePrimaryRef.current !== isPrimary || !e.currentTarget.getAttribute("src")) return
+                    const src = e.currentTarget.getAttribute("src")
+                    if (activePrimaryRef.current !== isPrimary || !src) return
                     const code = e.currentTarget.error?.code
-                    setPlayError(code === 4 ? "This browser can't play this clip's video format." : code === 3 ? "This clip couldn't be decoded. The phone may be out of video memory: close other tabs and try again." : "This clip couldn't be loaded. Try adding the file again.")
+                    const message = code === 4 ? "This browser can't play this clip's video format." : code === 3 ? "This clip couldn't be decoded. The phone may be out of video memory: close other tabs and try again." : "This clip couldn't be loaded. Try adding the file again."
+                    // An unreadable or unplayable file is often just the phone's picked
+                    // file going stale: try the copy kept in this browser once first.
+                    const el = e.currentTarget
+                    const resume = (url: string, from: number) => {
+                      el.src = url
+                      el.currentTime = from
+                      if (isPlayingReel) void el.play().catch(() => undefined)
+                    }
+                    const at = (fallback: number) => (Number.isFinite(el.currentTime) && el.currentTime > 0 ? el.currentTime : fallback)
+                    // An old address of a clip that already plays from its stored copy: use that.
+                    const movedId = previousUrlsRef.current.get(src)
+                    const moved = movedId ? clips.find((c) => c.id === movedId && c.url !== src) : undefined
+                    if (moved && code !== 3) { resume(moved.url, at(moved.trimStart)); return }
+                    const clip = clips.find((c) => c.url === src)
+                    if (clip && code !== 3 && !recoveredRef.current.has(src)) {
+                      void switchToStoredCopy(clip.id, true).then((url) => {
+                        if (!url) { setPlayError(message); return }
+                        recoveredRef.current.add(url)
+                        // Carry on from the same place with the stored copy.
+                        resume(url, at(clip.trimStart))
+                      })
+                      return
+                    }
+                    setPlayError(message)
                   }}
                   onEnded={() => { if (activePrimaryRef.current === isPrimary) handleVideoEnded() }} />
               )
