@@ -168,6 +168,12 @@ export function AnalysisWorkspace({ active }: Props) {
   function onTime(t: number) {
     setTime(t)
     const v = player.current?.video()
+    if (tracing) {
+      // A position about every 0.1 s of video while the finger is down.
+      if (finger.current && v && !v.paused && Math.abs(t - lastTraceKey.current) >= 0.1) traceTo(t, finger.current)
+      prevTime.current = t
+      return
+    }
     if (clipEnd.current != null && t >= clipEnd.current) { player.current?.pause(); clipEnd.current = null; if (recorder.current) window.setTimeout(() => stopRecording(), 400) }
     if (coaching && v && !v.paused && activeSourceId) {
       const f = crossedFreeze(project.freezes, activeSourceId, prevTime.current, t)
@@ -360,6 +366,41 @@ export function AnalysisWorkspace({ active }: Props) {
       autoAbort.current = null
     }
   }
+  // ── Trace: the finger drives the ring while the clip plays slowly ──
+  const [tracing, setTracing] = useState(false)
+  const [traceSpeed, setTraceSpeed] = useState(0.5)
+  const finger = useRef<{ x: number; y: number } | null>(null)
+  const lastTraceKey = useRef(-1)
+  function toggleTrace() {
+    if (tracing) { setTracing(false); finger.current = null; player.current?.pause(); return }
+    if (!selectedDrawing) return
+    setPast((h) => [...h.slice(-49), project.drawings]); setFuture([])
+    setTool("select"); setTracing(true); player.current?.pause()
+    say("Hold your finger on the player; the clip plays slowly while you do")
+  }
+  /** Moves the traced drawing so its centre is under the finger at `t`. */
+  function traceTo(t: number, p: { x: number; y: number }) {
+    const id = drawSelected
+    if (!id) return
+    update((pr) => ({ ...pr, drawings: pr.drawings.map((d) => {
+      if (d.id !== id) return d
+      const here = drawingAt(d, t)
+      const dx = p.x - here.points[0].x, dy = p.y - here.points[0].y
+      return setKeyAt(d, t, here.points.map((q) => ({ x: q.x + dx, y: q.y + dy })))
+    }) }))
+    lastTraceKey.current = t
+  }
+  function onTrace(phase: "down" | "move" | "up", p: { x: number; y: number }) {
+    const v = player.current?.video()
+    if (!v) return
+    if (phase === "down") {
+      finger.current = p
+      traceTo(v.currentTime, p)
+      v.playbackRate = traceSpeed
+      void v.play().catch(() => {})
+    } else if (phase === "move") finger.current = p
+    else { finger.current = null; v.pause(); v.playbackRate = player.current?.speed() ?? 1 }
+  }
   const removeKeyHere = () => { if (selectedDrawing) setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? removeKeyAt(d, time) : d))) }
   const showFor = (s: number | "clip") => {
     if (!selectedDrawing) return
@@ -515,7 +556,7 @@ export function AnalysisWorkspace({ active }: Props) {
             ...project.slowMos.filter((m) => m.sourceId === activeSourceId).map((m) => ({ id: `slow:${m.id}`, time: m.start, color: "#67e8f9", label: `Slow motion at ${formatClock(m.start)}` })),
             ...(drawOpen && selectedDrawing?.keys ? selectedDrawing.keys.map((k, i) => ({ id: `key:${i}`, time: k.t, color: "#ffffff", label: `Position ${i + 1} at ${formatClock(k.t, true)}` })) : [])]}
           overlay={<>
-            <DrawingLayer drawings={shown} selectedId={drawOpen ? drawSelected : null} />
+            <DrawingLayer drawings={shown} selectedId={drawOpen ? drawSelected : null} time={time} />
             {drawOpen && activeSourceId && (
               <DrawSurface sourceId={activeSourceId} time={time} tool={tool} color={color} visible={shown} selectedId={drawSelected}
                 onSelect={setDrawSelected} onAdd={(d) => {
@@ -523,6 +564,7 @@ export function AnalysisWorkspace({ active }: Props) {
                   // A new ring (or spotlight, number, label) is selected straight away so "Auto-follow" shows.
                   if (d.kind === "circle" || d.kind === "spotlight" || d.kind === "number" || d.kind === "text") setDrawSelected(d.id)
                 }} onChange={changeDrawing}
+                tracing={tracing} onTrace={onTrace}
                 nextNumber={() => String(project.drawings.filter((d) => d.kind === "number" && d.sourceId === activeSourceId && d.start <= time + 0.01 && d.end >= time).length + 1)} />
             )}
           </>}
@@ -553,6 +595,7 @@ export function AnalysisWorkspace({ active }: Props) {
             selected={selectedDrawing} onDelete={() => { setDrawings(project.drawings.filter((d) => d.id !== drawSelected)); setDrawSelected(null) }}
             onClear={() => { const ids = new Set(shown.map((d) => d.id)); if (ids.size) setDrawings(project.drawings.filter((d) => !ids.has(d.id))) }}
             onShowFor={showFor} onFollow={followSelected} onStopFollow={stopFollowing} onRemoveKey={removeKeyHere}
+            tracing={tracing} onTraceToggle={toggleTrace} traceSpeed={traceSpeed} setTraceSpeed={setTraceSpeed}
             onStep={(s) => player.current?.skip(s)} auto={auto} onAutoFollow={() => void autoFollow()} onCancelAuto={() => autoAbort.current?.abort()} keyCount={selectedDrawing?.keys?.length ?? 0} atKey={!!selectedDrawing && hasKeyAt(selectedDrawing, time)}
             onFreeze={addFreeze} onSlowMo={addSlowMo} coaching={coaching} setCoaching={setCoaching} />
         )}

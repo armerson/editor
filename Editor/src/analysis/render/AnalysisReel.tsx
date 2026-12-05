@@ -26,7 +26,7 @@ function ClipDrawings({ s }: { s: ReelSegment }) {
   const frame = useCurrentFrame()
   const t = sourceTimeAt(s.pieces, frame / REEL_FPS)
   const sourceId = s.drawings[0]?.sourceId
-  return sourceId ? <DrawingLayer drawings={visibleDrawings(s.drawings, sourceId, t).map((d) => drawingAt(d, t))} /> : null
+  return sourceId ? <DrawingLayer drawings={visibleDrawings(s.drawings, sourceId, t).map((d) => drawingAt(d, t))} time={frame / REEL_FPS} /> : null
 }
 
 function Clip({ s, fade }: { s: ReelSegment; fade: boolean }) {

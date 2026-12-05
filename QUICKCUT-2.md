@@ -226,6 +226,14 @@ The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `cli
   same positions (checked: 0.20 at 0:26 and 0.65 at 0:29 in editor and video).
   Movement between positions is a smooth curve (cubic Hermite through every
   position, timed by when they were set), not straight lines.
+- **Trace** (the main way to follow, as coaches found it most accurate):
+  select a ring, tap "✍️ Trace the player", hold a finger on the player;
+  the clip plays at ½× (or ¼×) while the finger is down and the ring
+  records a position about every 0.1 s; lifting pauses. "Step by step" and
+  "Try automatic" remain as alternatives.
+- **Player ring style**: broadcast-like (glow, gradient floor fill, crisp
+  ring, white inner ring, slowly turning dashed outer ring driven by video
+  time so the export matches).
 - **Auto-follow** (`tracker.ts`, `Follower`, tested), rebuilt after real
   Veo testing: follows the player's **body above the ring, in colour**,
   reading a small window at **full resolution every frame**; **measures the

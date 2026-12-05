@@ -31,10 +31,13 @@ type SurfaceProps = {
   onAdd: (d: Drawing) => void
   onChange: (d: Drawing, commit: boolean) => void
   nextNumber: () => string
+  /** Trace mode: the finger drives the selected drawing while the video plays slowly. */
+  tracing?: boolean
+  onTrace?: (phase: "down" | "move" | "up", p: Point) => void
 }
 
 /** Captures drawing gestures over the video (only while drawing is on). */
-export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, onSelect, onAdd, onChange, nextNumber }: SurfaceProps) {
+export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, onSelect, onAdd, onChange, nextNumber, tracing, onTrace }: SurfaceProps) {
   const box = useRef<HTMLDivElement | null>(null)
   const [draft, setDraft] = useState<Drawing | null>(null)
   const drag = useRef<{ start: Point; original: Drawing; handle?: boolean } | null>(null)
@@ -44,10 +47,12 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }
   }
 
+  const [fingerDown, setFingerDown] = useState(false)
   const down = (e: ReactPointerEvent) => {
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     const p = at(e)
+    if (tracing) { setFingerDown(true); onTrace?.("down", p); return }
     if (tool === "select") {
       const sel = visible.find((d) => d.id === selectedId)
       // Bend handle of a selected curve.
@@ -68,6 +73,7 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
 
   const move = (e: ReactPointerEvent) => {
     const p = at(e)
+    if (tracing) { if (fingerDown) onTrace?.("move", p); return }
     if (drag.current) {
       const { start, original, handle } = drag.current
       if (handle) onChange({ ...original, points: [original.points[0], original.points[1], p] }, false)
@@ -81,7 +87,8 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
     else setDraft({ ...draft, points: [a, p] })
   }
 
-  const up = () => {
+  const up = (e: ReactPointerEvent) => {
+    if (tracing) { setFingerDown(false); onTrace?.("up", at(e)); return }
     if (drag.current) {
       const cur = visible.find((d) => d.id === drag.current!.original.id)
       if (cur) onChange(cur, true)
@@ -102,6 +109,11 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
     <div ref={box} className="absolute inset-0 z-10 touch-none" style={{ cursor: tool === "select" ? "pointer" : "crosshair" }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {draft && <DrawingLayer drawings={[draft]} />}
+      {tracing && !fingerDown && (
+        <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-full bg-black/70 px-3 py-1.5 text-xs font-semibold text-white">
+          ✍️ Hold your finger on the player · lift to pause
+        </div>
+      )}
       {(() => {
         const sel = visible.find((d) => d.id === selectedId)
         if (tool !== "select" || sel?.kind !== "curve" || !sel.points[2]) return null
@@ -135,6 +147,10 @@ type ToolbarProps = {
   atKey: boolean
   /** Automatic following from here (on-device tracking). */
   onAutoFollow: () => void
+  tracing: boolean
+  onTraceToggle: () => void
+  traceSpeed: number
+  setTraceSpeed: (s: number) => void
   onCancelAuto: () => void
   auto: number | null
   onFreeze: () => void
@@ -184,23 +200,38 @@ export function DrawToolbar(p: ToolbarProps) {
           </div>
           {p.selected && (p.selected.kind === "circle" || p.selected.kind === "spotlight" || p.selected.kind === "number" || p.selected.kind === "text" || p.keyCount > 0) && (
             <div className="space-y-1.5 rounded-lg border border-yellow-700/40 bg-yellow-500/5 p-2 text-[11px] text-neutral-300">
-              {p.keyCount === 0 ? (
+              {p.keyCount === 0 && !p.tracing ? (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400 disabled:opacity-40">🤖 Auto-follow this player</button>
-                  <button type="button" onClick={p.onFollow} className={`${chip} border-yellow-600 text-yellow-300`}>🎯 Follow by hand</button>
-                  <span className="text-neutral-500">Makes it move with the player. Auto-follow tracks them for you; fix any slips by dragging.</span>
+                  <button type="button" onClick={p.onTraceToggle} className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400">✍️ Trace the player</button>
+                  <button type="button" onClick={p.onFollow} className={chip}>🎯 Step by step</button>
+                  <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className={`${chip} text-neutral-400`}>🤖 Try automatic</button>
+                  <span className="w-full text-neutral-500">Trace: the clip plays slowly while you keep your finger on the player; the ring follows your finger.</span>
                 </div>
               ) : (
                 <>
-                  <p>🎯 Following: <b>{p.keyCount}</b> position{p.keyCount === 1 ? "" : "s"}{p.atKey ? " · one here" : ""}. Step forward, then drag it back onto the player. It glides in between.</p>
+                  {p.tracing ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-yellow-300">✍️ Tracing</span>
+                      <span className="text-neutral-400">speed</span>
+                      {[0.5, 0.25].map((s) => (
+                        <button key={s} type="button" onClick={() => p.setTraceSpeed(s)} className={`${chip} ${p.traceSpeed === s ? "bg-neutral-200 text-black" : ""}`}>{s === 0.5 ? "½×" : "¼×"}</button>
+                      ))}
+                      <button type="button" onClick={p.onTraceToggle} className="ml-auto rounded-lg bg-yellow-500 px-3 py-1 text-xs font-bold text-black">Done</button>
+                    </div>
+                  ) : (
+                  <>
+                  <p>🎯 Following: <b>{p.keyCount}</b> position{p.keyCount === 1 ? "" : "s"}{p.atKey ? " · one here" : ""}. Trace again from here, or step forward and drag it onto the player.</p>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className={`${chip} border-yellow-500 text-yellow-300`}>🤖 Auto-follow from here</button>
+                    <button type="button" onClick={p.onTraceToggle} className="rounded-lg bg-yellow-500 px-2.5 py-1 text-[11px] font-bold text-black">✍️ Trace from here</button>
+                    <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className={`${chip} text-neutral-400`}>🤖 Automatic from here</button>
                     <button type="button" onClick={() => p.onStep(-0.5)} className={chip}>◂ 0.5s</button>
                     <button type="button" onClick={() => p.onStep(0.5)} className={chip}>0.5s ▸</button>
                     <button type="button" onClick={() => p.onStep(1)} className={chip}>1s ▸</button>
                     {p.atKey && <button type="button" onClick={p.onRemoveKey} className={chip}>Remove position here</button>}
                     <button type="button" onClick={p.onStopFollow} className={`${chip} text-neutral-400`}>Stop following</button>
                   </div>
+                  </>
+                  )}
                 </>
               )}
               {p.auto != null && (

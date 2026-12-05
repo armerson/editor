@@ -16,7 +16,7 @@ function arrowHead(tip: { x: number; y: number }, from: { x: number; y: number }
 const STROKE = 7
 const shadow = "drop-shadow(0 2px 3px rgba(0,0,0,0.6))"
 
-export function Shape({ d }: { d: Drawing }) {
+export function Shape({ d, time = 0 }: { d: Drawing; time?: number }) {
   const c = d.color
   const pts = d.points.map(P)
   switch (d.kind) {
@@ -53,11 +53,31 @@ export function Shape({ d }: { d: Drawing }) {
       )
     }
     case "circle": {
+      // Broadcast-style player ring: soft glow, glowing floor fill, crisp ring,
+      // thin inner ring and a slowly turning dashed outer ring (driven by the
+      // video time, so the export turns exactly like the preview).
       if (pts.length < 2) return null
       const rx = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y))
+      const ry = rx * 0.42
+      const { x, y } = pts[0]
+      const fill = `ring-fill-${d.id}`, glow = `ring-glow-${d.id}`
+      const spin = (time * 40) % 1000
       return (
-        <g style={{ filter: shadow }}>
-          <ellipse cx={pts[0].x} cy={pts[0].y} rx={rx} ry={rx * 0.42} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={STROKE - 1} />
+        <g>
+          <defs>
+            <radialGradient id={fill} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={c} stopOpacity={0.55} />
+              <stop offset="70%" stopColor={c} stopOpacity={0.18} />
+              <stop offset="100%" stopColor={c} stopOpacity={0} />
+            </radialGradient>
+            <filter id={glow} x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation={Math.max(3, rx * 0.12)} /></filter>
+          </defs>
+          <ellipse cx={x} cy={y} rx={rx * 1.05} ry={ry * 1.05} fill="none" stroke={c} strokeWidth={rx * 0.22} strokeOpacity={0.45} filter={`url(#${glow})`} />
+          <ellipse cx={x} cy={y} rx={rx} ry={ry} fill={`url(#${fill})`} />
+          <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="none" stroke={c} strokeWidth={Math.max(3, rx * 0.09)} />
+          <ellipse cx={x} cy={y} rx={rx * 0.68} ry={ry * 0.68} fill="none" stroke="#fff" strokeOpacity={0.7} strokeWidth={Math.max(1.5, rx * 0.03)} />
+          <ellipse cx={x} cy={y} rx={rx * 1.22} ry={ry * 1.22} fill="none" stroke={c} strokeOpacity={0.9} strokeWidth={Math.max(2, rx * 0.04)}
+            strokeDasharray={`${rx * 0.35} ${rx * 0.22}`} strokeDashoffset={-spin} strokeLinecap="round" />
         </g>
       )
     }
@@ -109,16 +129,16 @@ export function Shape({ d }: { d: Drawing }) {
   }
 }
 
-type Props = { drawings: Drawing[]; selectedId?: string | null; className?: string }
+type Props = { drawings: Drawing[]; selectedId?: string | null; className?: string; /** Video time (seconds), for animated details like the turning ring. */ time?: number }
 
 /** All drawings for a moment, filling the box it's placed in. */
-export function DrawingLayer({ drawings, selectedId, className = "" }: Props) {
+export function DrawingLayer({ drawings, selectedId, className = "", time = 0 }: Props) {
   // Spotlights first so other drawings sit on top of the dimming.
   const ordered = [...drawings].sort((a, b) => Number(b.kind === "spotlight") - Number(a.kind === "spotlight"))
   const sel = drawings.find((d) => d.id === selectedId)
   return (
     <svg viewBox={`0 0 ${FRAME_W} ${FRAME_H}`} preserveAspectRatio="none" className={`pointer-events-none absolute inset-0 h-full w-full ${className}`} aria-hidden data-drawing-layer>
-      {ordered.map((d) => <Shape key={d.id} d={d} />)}
+      {ordered.map((d) => <Shape key={d.id} d={d} time={time} />)}
       {sel && (() => {
         const xs = sel.points.map((p) => p.x * FRAME_W), ys = sel.points.map((p) => p.y * FRAME_H)
         const r = sel.kind === "circle" || sel.kind === "spotlight" ? Math.hypot(xs[1] - xs[0], ys[1] - ys[0]) : 0
