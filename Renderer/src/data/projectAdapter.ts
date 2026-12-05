@@ -11,11 +11,23 @@ import type {
   ClipData,
   MusicTrackData,
   ScoreboardOverlayData,
+  ScoreboardStyle,
   LowerThirdsOverlayData,
   GoalEvent,
   GoalSide,
 } from "../types/reel"
 import { replayRate, withReplays } from "../lib/replays"
+import { SCOREBOARD_STYLES } from "../types/reel"
+
+/** A known scoreboard style, or undefined (classic) for anything else. */
+export function scoreboardStyle(value: unknown): ScoreboardStyle | undefined {
+  return SCOREBOARD_STYLES.includes(value as ScoreboardStyle) ? (value as ScoreboardStyle) : undefined
+}
+
+/** A #rgb / #rrggbb colour, or undefined, so a project file can't inject CSS. */
+export function validColor(value: unknown): string | undefined {
+  return typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim()) ? value.trim() : undefined
+}
 
 /** Project JSON clip shape (editor export) */
 export type ProjectClip = {
@@ -61,6 +73,8 @@ export type ProjectScoreboard = {
   awayTeamName?: string
   homeScore?: number
   awayScore?: number
+  style?: string
+  accentColor?: string
   [key: string]: unknown
 }
 
@@ -322,6 +336,10 @@ export function projectJsonToHighlightReelData(
         awayTeamName: sb!.awayTeamName,
         homeScore: sb!.homeScore,
         awayScore: sb!.awayScore,
+        style: scoreboardStyle(sb!.style),
+        accentColor: validColor(sb!.accentColor),
+        homeBadgeUrl: homeBadge,
+        awayBadgeUrl: awayBadge,
       }
     : undefined
 

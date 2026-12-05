@@ -1,3 +1,4 @@
+import type { ScoreboardStyle } from "../../Renderer/src/types/reel"
 // ── Core domain types ─────────────────────────────────────────────────────────
 
 /** Controls whether a clip shows scoreboard/scorer/goal overlay. */
@@ -31,6 +32,10 @@ export type ScoreboardData = {
   awayTeamName: string
   homeScore: number
   awayScore: number
+  /** Look of the scoreboard; missing means "classic" (older projects). */
+  style?: ScoreboardStyle
+  /** Club colour for the broadcast and minimal looks (#rrggbb). */
+  accentColor?: string
 }
 
 export type GoalEvent = {
@@ -127,6 +132,8 @@ export type ClubProfile = {
   introDurationSeconds: number
   // Scoreboard
   scoreboardHomeTeamName: string
+  scoreboardStyle?: ScoreboardStyle
+  scoreboardAccent?: string
   // Outro
   outroEnabled: boolean
   sponsorLogoUrls: string[]

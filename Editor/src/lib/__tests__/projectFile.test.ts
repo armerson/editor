@@ -56,6 +56,12 @@ describe("uploads and replays", () => {
     expect((buildDeviceProject(s) as { clips: { src?: string }[] }).clips[0].src).toBe("blob:x/1")
   })
 
+  it("saves the scoreboard look and colour, and older projects load without them", () => {
+    const snap = buildProjectSnapshot(state({ scoreboard: { homeTeamName: "Home", awayTeamName: "Away", homeScore: 0, awayScore: 0, style: "minimal", accentColor: "#123456" } }))
+    expect(snap.scoreboard).toMatchObject({ style: "minimal", accentColor: "#123456" })
+    expect(buildProjectSnapshot(state()).scoreboard.style).toBeUndefined()
+  })
+
   it("saves the replay setting", () => {
     expect(buildProjectSnapshot(state({ replaySlowMotion: false })).replay).toEqual({ slowMotion: false })
   })
