@@ -97,6 +97,10 @@ export type ProjectData = {
   outro?: OutroData
   scoreboard: ScoreboardData
   goals: GoalEvent[]
+  /** Line-ups card (see lib/matchCards.ts lineupsForProject). */
+  lineups?: unknown
+  /** Match stats card (see lib/matchCards.ts statsForProject). */
+  stats?: unknown
   lowerThird?: {
     defaultShowScoreboard: boolean
     defaultShowScorerAfterGoal: boolean

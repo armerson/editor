@@ -72,7 +72,7 @@ export const BroadcastScoreboard: React.FC<ScoreboardOverlayData> = ({
   );
 
   return (
-    <AbsoluteFill style={{ pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'flex-start', padding: px(28) }}>
+    <AbsoluteFill style={{ boxSizing: 'border-box', pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'flex-start', padding: px(28) }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: scorerSide === 'away' ? 'flex-end' : 'flex-start', fontFamily: FONT, color: '#fff' }}>
         <div style={{ display: 'flex', alignItems: 'stretch', boxShadow: `0 ${px(6)}px ${px(18)}px rgba(0,0,0,0.45)`, borderRadius: px(6), overflow: 'hidden' }}>
           {clockOrPeriod ? (
@@ -141,7 +141,7 @@ export const MinimalScoreboard: React.FC<ScoreboardOverlayData> = ({
   const name = (n: string) => <span style={{ ...ellipsis, maxWidth: px(220), fontWeight: 600 }}>{n}</span>;
 
   return (
-    <AbsoluteFill style={{ pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'flex-start', padding: px(22) }}>
+    <AbsoluteFill style={{ boxSizing: 'border-box', pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'flex-start', padding: px(22) }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: px(6), fontFamily: FONT, color: '#fff' }}>
         <div
           style={{

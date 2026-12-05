@@ -53,6 +53,9 @@ export const ProjectSchema = z.object({
     awayTeamName: z.string(),
     homeScore: z.number(),
     awayScore: z.number(),
+    /** Scoreboard look; the renderer checks the value. */
+    style: z.string().max(20).optional(),
+    accentColor: z.string().max(20).optional(),
   }),
   goals: z.array(
     z.object({
@@ -61,6 +64,7 @@ export const ProjectSchema = z.object({
       timeInClip: z.number(),
       side: z.enum(["home", "away"]),
       scorerName: z.string(),
+      replay: z.boolean().optional(),
     })
   ),
   music: z.object({
@@ -79,6 +83,15 @@ export const ProjectSchema = z.object({
       defaultShowScorerAfterGoal: z.boolean().optional(),
     })
     .optional(),
+  // Zod drops keys it doesn't list, so everything the renderer reads must be
+  // here or a server render silently loses it. The renderer's projectAdapter
+  // checks and limits the contents of these.
+  replay: z.object({ slowMotion: z.boolean().optional() }).optional(),
+  credit: z.boolean().optional(),
+  /** Line-ups card (parseLineups in Renderer/src/data/projectAdapter.ts). */
+  lineups: z.unknown().optional(),
+  /** Match stats card (parseStats in Renderer/src/data/projectAdapter.ts). */
+  stats: z.unknown().optional(),
 })
 
 export type Project = z.infer<typeof ProjectSchema>

@@ -12,6 +12,10 @@ import type {
   MusicTrackData,
   ScoreboardOverlayData,
   ScoreboardStyle,
+  LineupPlayer,
+  LineupsCardData,
+  MatchStatRow,
+  MatchStatsCardData,
   LowerThirdsOverlayData,
   GoalEvent,
   GoalSide,
@@ -117,6 +121,10 @@ export type ProjectJson = {
   replay?: { slowMotion?: boolean }
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
+  /** Line-ups card after the intro: { home: [{number, name}], away: [...], durationSeconds } */
+  lineups?: unknown
+  /** Match stats card before the outro: { rows: [{label, home, away, unit}], source, durationSeconds } */
+  stats?: unknown
   transitions?: unknown[]
   [key: string]: unknown
 }
@@ -370,6 +378,8 @@ export function projectJsonToHighlightReelData(
   return {
     intro,
     outro,
+    lineups: parseLineups(project.lineups),
+    stats: parseStats(project.stats),
     clips: reelClips,
     goals,
     replay,
@@ -378,4 +388,56 @@ export function projectJsonToHighlightReelData(
     scoreboard,
     lowerThirds,
   }
+}
+const text = (v: unknown, max: number): string | undefined =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : typeof v === "number" ? String(v).slice(0, max) : undefined
+
+const seconds = (v: unknown, fallback: number): number =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.min(v, 30) : fallback
+
+function players(list: unknown): LineupPlayer[] {
+  if (!Array.isArray(list)) return []
+  const out: LineupPlayer[] = []
+  for (const p of list.slice(0, 25)) {
+    const rec = (p ?? {}) as Record<string, unknown>
+    const name = text(rec.name, 40)
+    if (name) out.push({ name, ...(text(rec.number, 3) ? { number: text(rec.number, 3) } : {}) })
+  }
+  return out
+}
+
+/** The line-ups card from a project file, or undefined if there are no players. */
+export function parseLineups(raw: unknown): LineupsCardData | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const r = raw as Record<string, unknown>
+  if (r.enabled === false) return undefined
+  const home = players(r.home)
+  const away = players(r.away)
+  if (!home.length && !away.length) return undefined
+  return {
+    home,
+    away,
+    homeFormation: text(r.homeFormation, 12),
+    awayFormation: text(r.awayFormation, 12),
+    durationSeconds: seconds(r.durationSeconds, 6),
+  }
+}
+
+/** The match stats card from a project file, or undefined if there are no complete rows. */
+export function parseStats(raw: unknown): MatchStatsCardData | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const r = raw as Record<string, unknown>
+  if (r.enabled === false) return undefined
+  const rows: MatchStatRow[] = []
+  for (const row of Array.isArray(r.rows) ? r.rows.slice(0, 12) : []) {
+    const rec = (row ?? {}) as Record<string, unknown>
+    const label = text(rec.label, 30)
+    const home = Number(rec.home)
+    const away = Number(rec.away)
+    if (!label || rec.home === "" || rec.away === "" || rec.home == null || rec.away == null) continue
+    if (!Number.isFinite(home) || !Number.isFinite(away) || home < 0 || away < 0) continue
+    rows.push({ label, home, away, ...(text(rec.unit, 4) ? { unit: text(rec.unit, 4) } : {}) })
+  }
+  if (!rows.length) return undefined
+  return { rows, source: text(r.source, 40), durationSeconds: seconds(r.durationSeconds, 7) }
 }

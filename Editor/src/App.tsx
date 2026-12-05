@@ -11,7 +11,10 @@ import type { AspectRatioPreset, Clip, ClipRole, ClubProfile, GoalEvent, IntroDa
 import { ClubProfilePanel } from "./components/ClubProfilePanel"
 import { useClubProfiles } from "./hooks/useClubProfiles"
 import { CardPreview, ScoreboardPreview } from "./components/ReelOverlays"
+import { LineupsPanel, StatsPanel } from "./components/MatchCardsPanels"
 import { projectJsonToHighlightReelData } from "../../Renderer/src/data/projectAdapter"
+import { cardFrames } from "../../Renderer/src/components/CardSlots"
+import { DEFAULT_LINEUPS, DEFAULT_STATS, DEFAULT_STAT_ROWS, lineupsFromProject, statsFromProject, type LineupsState, type StatsState } from "./lib/matchCards"
 import { scoreAt } from "./lib/score"
 import { AspectRatioPicker } from "./components/AspectRatioPicker"
 import { ValidationPanel } from "./components/ValidationPanel"
@@ -68,6 +71,8 @@ export default function App({ active = true }: { active?: boolean }) {
   const [music, setMusicState] = useState<MusicState>(DEFAULT_MUSIC)
   const setMusic = (patch: Partial<MusicState>) => setMusicState((m) => ({ ...m, ...patch }))
   const [projectTitle, setProjectTitle] = useState("Untitled Project")
+  const [lineups, setLineups] = useState<LineupsState>(() => ({ ...DEFAULT_LINEUPS }))
+  const [stats, setStats] = useState<StatsState>(() => ({ ...DEFAULT_STATS, rows: DEFAULT_STAT_ROWS.map((r) => ({ ...r })) }))
   const [aspectRatio, setAspectRatio] = useState<AspectRatioPreset>("landscape")
   const [settings, setSettingsState] = useState<EditorSettings>(loadSettings)
   const setSettings = (patch: Partial<EditorSettings>) => setSettingsState((s) => { const next = { ...s, ...patch }; saveSettings(next); return next })
@@ -116,9 +121,15 @@ export default function App({ active = true }: { active?: boolean }) {
   const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0 })
 
   // ── Derived ─────────────────────────────────────────────────────────────────
-  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, credit: settings.credit }
-  const effectiveIntroDuration = introEnabled ? intro.durationSeconds : 0
-  const effectiveOutroDuration = outro.enabled ? outro.durationSeconds : 0
+  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, credit: settings.credit, lineups, stats }
+  const deviceProject = buildDeviceProject(editorState)
+  // What the renderer will draw (intro, line-ups, stats, outro, scoreboard), for the preview.
+  const reelData = projectJsonToHighlightReelData(deviceProject, { videoBasePath: "/" })
+  // The intro slot is the intro card + line-ups; the outro slot is match stats + the outro card.
+  // Lengths come from the renderer's own cardFrames, so the preview and the video match.
+  const slots = cardFrames(reelData, 30)
+  const effectiveIntroDuration = slots.intro / 30
+  const effectiveOutroDuration = slots.outro / 30
   const playbackClips = useMemo(
     () => withReplays(clips, goals, { slowMotion: settings.replaySlowMotion }) as PlaybackClip[],
     [clips, goals, settings.replaySlowMotion],
@@ -141,10 +152,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const computedScore = outroScore({ outro: { ...outro, finalScore: "" }, scoreboard, goals })
   const recentScorers = [...new Set(goals.map((g) => g.scorerName).filter((n) => n && n !== "Unknown"))].reverse()
 
-  const deviceProject = buildDeviceProject(editorState)
   const deviceValidationErrors = validateProjectForExport(deviceProject as unknown as ProjectData)
-  // What the renderer will draw (intro, outro, scoreboard), for the preview.
-  const reelData = projectJsonToHighlightReelData(deviceProject, { videoBasePath: "/" })
   const serverBusy = renderState.status === "submitting" || renderState.status === "queued" || renderState.status === "rendering"
   const fileName = safeFileName(projectTitle)
 
@@ -181,6 +189,8 @@ export default function App({ active = true }: { active?: boolean }) {
     if (project.outro) setOutro({ ...DEFAULT_OUTRO, ...project.outro, enabled: (project.outro.durationSeconds ?? 1) > 0, durationSeconds: project.outro.durationSeconds || DEFAULT_OUTRO.durationSeconds })
     setScoreboard(project.scoreboard)
     setGoals(project.goals)
+    setLineups(lineupsFromProject(project.lineups))
+    setStats(statsFromProject(project.stats))
     if (project.replay) setSettings({ replaySlowMotion: project.replay.slowMotion })
     let track: MusicState["track"] = project.music.musicUrl ? { name: project.music.musicFileName || "Track", url: project.music.musicUrl } : null
     if (!track && project.music.musicFileName) {
@@ -251,7 +261,7 @@ export default function App({ active = true }: { active?: boolean }) {
     setAutoSaveStatus("pending")
     const tid = window.setTimeout(() => saveDraftRef.current(), 2000)
     return () => window.clearTimeout(tid)
-  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, draftBanner])
+  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, lineups, stats, draftBanner])
   useEffect(() => {
     const onHide = () => saveDraftRef.current()
     window.addEventListener("pagehide", onHide)
@@ -565,19 +575,19 @@ export default function App({ active = true }: { active?: boolean }) {
   /** Swap to the preloaded video, then preload the clip after it. */
   const doTransition = (nextIdx: number) => {
     // Intro card between intro-role clips and normal clips
-    if (introRoleClips.length > 0 && nextIdx === introRoleClips.length && introEnabled && effectiveIntroDuration > 0) {
+    if (introRoleClips.length > 0 && nextIdx === introRoleClips.length && effectiveIntroDuration > 0) {
       const first = reelPlaybackOrder[nextIdx]
       if (first) loadInto(inactiveVideo(), first, { muted: true })
       setShowIntroCard(true); setSelectedClipId(null); return
     }
     // Outro card between normal clips and outro-role clips
-    if (outroRoleClips.length > 0 && nextIdx === introRoleClips.length + normalClips.length && outro.enabled && outro.durationSeconds > 0) {
+    if (outroRoleClips.length > 0 && nextIdx === introRoleClips.length + normalClips.length && effectiveOutroDuration > 0) {
       loadInto(inactiveVideo(), outroRoleClips[0], { muted: true })
       outroStartTimeRef.current = performance.now(); setShowOutroCard(true); setSelectedClipId(null); return
     }
     const next = reelPlaybackOrder[nextIdx]
     if (!next) {
-      if (outro.enabled && outro.durationSeconds > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true); setSelectedClipId(null) }
+      if (effectiveOutroDuration > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true); setSelectedClipId(null) }
       else setIsPlayingReel(false)
       return
     }
@@ -613,11 +623,11 @@ export default function App({ active = true }: { active?: boolean }) {
   }
 
   const handlePlayReel = () => {
-    if (reelPlaybackOrder.length === 0 && !introEnabled && !outro.enabled) return
+    if (reelPlaybackOrder.length === 0 && effectiveIntroDuration <= 0 && effectiveOutroDuration <= 0) return
     activePrimaryRef.current = true; videoRef.current = primaryRef.current; setActivePrimary(true)
     const firstClip = reelPlaybackOrder[0]
     if (firstClip) loadInto(primaryRef.current, firstClip)
-    const showIntroNow = introRoleClips.length === 0 && introEnabled
+    const showIntroNow = introRoleClips.length === 0 && effectiveIntroDuration > 0
     const secondClip = reelPlaybackOrder[1]
     if (secondClip) loadInto(bufferRef.current, secondClip, { muted: true })
     setShowIntroCard(showIntroNow); setShowOutroCard(false); setIsPlayingReel(true)
@@ -669,7 +679,7 @@ export default function App({ active = true }: { active?: boolean }) {
     const t = window.setTimeout(() => {
       setShowIntroCard(false)
       if (afterIntro && isNormalRole(afterIntro)) setSelectedClipId(afterIntro.id)
-      else if (outro.enabled && outro.durationSeconds > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true) }
+      else if (effectiveOutroDuration > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true) }
       else if (afterIntro) setSelectedClipId(afterIntro.id)
       else setIsPlayingReel(false)
     }, effectiveIntroDuration * 1000)
@@ -818,10 +828,10 @@ export default function App({ active = true }: { active?: boolean }) {
               )
             })}
 
-            {isPlayingReel && showIntroCard && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} />}
-            {isPlayingReel && showOutroCard && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} />}
-            {!isPlayingReel && introSelected && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} playing={false} frame={reelData.intro.durationSeconds * 30 - 20} />}
-            {!isPlayingReel && outroSelected && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} playing={false} />}
+            {isPlayingReel && showIntroCard && effectiveIntroDuration > 0 && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} />}
+            {isPlayingReel && showOutroCard && effectiveOutroDuration > 0 && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} />}
+            {!isPlayingReel && introSelected && effectiveIntroDuration > 0 && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} playing={false} frame={slots.introCard > 0 ? slots.introCard - 20 : undefined} />}
+            {!isPlayingReel && outroSelected && effectiveOutroDuration > 0 && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} playing={false} />}
 
             {!selectedClip?.url && !isPlayingReel && !introSelected && !outroSelected && (
               <button type="button" onClick={() => fileInputRef.current?.click()} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-neutral-400">
@@ -865,8 +875,8 @@ export default function App({ active = true }: { active?: boolean }) {
               onSelectClip={(id) => { stopAndSelect({ clipId: id }); setStep("clips") }}
               onSelectIntro={() => { stopAndSelect({ intro: true }); setStep("match") }}
               onSelectOutro={() => { stopAndSelect({ outro: true }); setStep("match") }}
-              onTrimIntro={(d) => setIntro((p) => ({ ...p, durationSeconds: Math.max(1, Math.min(10, d)) }))}
-              onTrimOutro={(d) => setOutro((p) => ({ ...p, durationSeconds: Math.max(2, Math.min(20, d)) }))}
+              onTrimIntro={(d) => setIntro((p) => ({ ...p, durationSeconds: Math.max(1, Math.min(10, d - slots.lineups / 30)) }))}
+              onTrimOutro={(d) => setOutro((p) => ({ ...p, durationSeconds: Math.max(2, Math.min(20, d - slots.stats / 30)) }))}
               onReorder={(from, to) => setClips((prev) => arrayMove(prev, from, to))}
               onTrimClip={updateClipTrim} onAddGoalAtReelTime={handleAddGoalAtReelTime} />
             {clips.length > 0 && <p className="mt-1 text-[11px] text-neutral-500">Tap a clip to play it · drag its yellow edges to trim · press and hold to move it</p>}
@@ -899,6 +909,8 @@ export default function App({ active = true }: { active?: boolean }) {
             <div>
               <MatchPanel intro={intro} setIntro={setIntro} introEnabled={introEnabled} setIntroEnabled={setIntroEnabled}
                 scoreboard={scoreboard} setScoreboard={setScoreboard} onPickBadge={(side) => pickImage({ kind: "badge", side })} />
+              <LineupsPanel lineups={lineups} setLineups={setLineups} homeName={intro.teamName} awayName={intro.opponent} />
+              <StatsPanel stats={stats} setStats={setStats} homeName={intro.teamName} awayName={intro.opponent} toast={toast} />
               <OutroPanel outro={outro} setOutro={setOutro} computedScore={computedScore}
                 preview={reelData.outro ? <CardPreview kind="outro" data={reelData} presetId="landscape" playing={false} /> : null}
                 onPickSponsor={(index) => pickImage({ kind: "sponsor", index })} onRemoveSponsor={handleRemoveSponsorLogo} />

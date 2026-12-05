@@ -63,6 +63,34 @@ export. Recognised headers (any case): time / timestamp / seconds /
 moment_seconds; category / tag / type / event / label; player / players
 (several separated by `;`); note / notes / comment / description; start / end.
 
+### Team stats for the highlights reel: `quickcut.match-stats.v1`
+
+Highlights → Match → Match stats → "Import Veo stats…" (or paste under More
+options). Fills the stats card shown before the outro.
+
+```json
+{
+  "format": "quickcut.match-stats.v1",
+  "source": "Stats: Veo",
+  "rows": [
+    { "label": "Possession", "home": 54, "away": 46, "unit": "%" },
+    { "label": "Shots", "home": 14, "away": 8 }
+  ]
+}
+```
+
+`home` is always the coach's team. The same button also reads a Veo match
+report as it comes from Veo, or as the club's Veo tool returns it
+(`veo_get_match_report` / `veo_get_combined_match_report`: `stats.<section>.<metric>`
+with `{ "own", "opponent" }`, or Veo's `{ "full_time": { "own", "opponent" } }`).
+"own" becomes your team. Possession, shots, shots on target, corners, free
+kicks, fouls, passes, pass accuracy and distance are used when present;
+rates given as 0–1 are shown as percentages. Up to 12 rows; 10 fit on the card.
+
+Line-ups are typed or pasted in the Match step (one player per line, shirt
+number first; after the 11th are subs). Veo only knows shirt numbers, so
+names come from the coach.
+
 ## 2. Files out (Analysis → Review / Export)
 
 | What | Format | For |
