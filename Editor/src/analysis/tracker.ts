@@ -1,71 +1,126 @@
-// Auto-follow: simple, on-device tracking of a player between frames by
-// template matching (no AI, no server). The core is pure and tested; the
-// runner seeks a hidden copy of the video and reads small frames from it.
+// Auto-follow: simple, on-device tracking of a player (no AI, no server).
+//
+// - Follows the player's body (shirt, shorts, head) above the ring, in colour,
+//   because the kit is the strongest clue on a football pitch.
+// - Reads a small window around the player at full resolution, so small
+//   players in wide Veo shots keep their detail, every frame.
+// - Predicts where the player is heading, so a team-mate in the same kit
+//   running the other way doesn't steal the ring.
+// - Holds through brief overlaps and says "lost" rather than guessing.
+// The matching core is pure and tested (__tests__/tracker.test.ts).
 
-export type Gray = { w: number; h: number; data: Float32Array }
+/** An RGB image (3 values per pixel). */
+export type Img = { w: number; h: number; data: Float32Array }
 
-/** Luminance from RGBA pixels. */
-export function toGray(rgba: Uint8ClampedArray, w: number, h: number): Gray {
-  const data = new Float32Array(w * h)
-  for (let i = 0, j = 0; i < data.length; i++, j += 4) data[i] = 0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2]
+export function toRGB(rgba: Uint8ClampedArray, w: number, h: number): Img {
+  const data = new Float32Array(w * h * 3)
+  for (let i = 0, j = 0; j < rgba.length; i += 3, j += 4) { data[i] = rgba[j]; data[i + 1] = rgba[j + 1]; data[i + 2] = rgba[j + 2] }
   return { w, h, data }
 }
 
-/** A square patch (2·half+1) around (cx, cy), or null if it falls off the frame. */
-export function patch(img: Gray, cx: number, cy: number, half: number): Gray | null {
-  const x0 = Math.round(cx) - half, y0 = Math.round(cy) - half, n = half * 2 + 1
-  if (x0 < 0 || y0 < 0 || x0 + n > img.w || y0 + n > img.h) return null
-  const data = new Float32Array(n * n)
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) data[y * n + x] = img.data[(y0 + y) * img.w + x0 + x]
-  return { w: n, h: n, data }
+/** A (2hw+1)×(2hh+1) patch centred on (cx, cy), or null if it's off the image. */
+export function patchRect(img: Img, cx: number, cy: number, hw: number, hh: number): Img | null {
+  const x0 = Math.round(cx) - hw, y0 = Math.round(cy) - hh, w = hw * 2 + 1, h = hh * 2 + 1
+  if (x0 < 0 || y0 < 0 || x0 + w > img.w || y0 + h > img.h) return null
+  const data = new Float32Array(w * h * 3)
+  for (let y = 0; y < h; y++) data.set(img.data.subarray(((y0 + y) * img.w + x0) * 3, ((y0 + y) * img.w + x0 + w) * 3), y * w * 3)
+  return { w, h, data }
 }
 
-const mean = (a: Float32Array) => { let s = 0; for (const v of a) s += v; return s / a.length }
+const lumaMean = (img: Img, x0 = 0, y0 = 0, w = img.w, h = img.h, step = 1) => {
+  let s = 0, n = 0
+  for (let y = y0; y < y0 + h; y += step) for (let x = x0; x < x0 + w; x += step) { const i = (y * img.w + x) * 3; s += img.data[i] + img.data[i + 1] + img.data[i + 2]; n += 3 }
+  return s / n
+}
 
 /**
- * Mean absolute difference between the template and the frame at (cx, cy),
- * after removing each one's average brightness (copes with light changes).
+ * How different the template is from the image at (cx, cy): mean absolute
+ * colour difference after evening out overall brightness (shade, cloud).
  */
-export function score(img: Gray, tpl: Gray, tplMean: number, cx: number, cy: number, step = 1): number {
-  const half = (tpl.w - 1) / 2
-  const x0 = cx - half, y0 = cy - half
+export function colourScore(img: Img, tpl: Img, tplMean: number, cx: number, cy: number, step = 1): number {
+  const x0 = Math.round(cx) - (tpl.w - 1) / 2, y0 = Math.round(cy) - (tpl.h - 1) / 2
   if (x0 < 0 || y0 < 0 || x0 + tpl.w > img.w || y0 + tpl.h > img.h) return Infinity
-  let s = 0, n = 0
-  for (let y = 0; y < tpl.h; y += step) for (let x = 0; x < tpl.w; x += step) { s += img.data[(y0 + y) * img.w + x0 + x]; n++ }
-  const m = s / n
-  let d = 0
-  for (let y = 0; y < tpl.h; y += step) for (let x = 0; x < tpl.w; x += step) d += Math.abs(img.data[(y0 + y) * img.w + x0 + x] - m - (tpl.data[y * tpl.w + x] - tplMean))
+  const shift = lumaMean(img, x0, y0, tpl.w, tpl.h, step) - tplMean
+  let d = 0, n = 0
+  for (let y = 0; y < tpl.h; y += step) for (let x = 0; x < tpl.w; x += step) {
+    const i = ((y0 + y) * img.w + x0 + x) * 3, j = (y * tpl.w + x) * 3
+    d += Math.abs(img.data[i] - shift - tpl.data[j]) + Math.abs(img.data[i + 1] - shift - tpl.data[j + 1]) + Math.abs(img.data[i + 2] - shift - tpl.data[j + 2])
+    n += 3
+  }
   return d / n
 }
 
-/** Best match for the template within `radius` pixels of (cx, cy): coarse search, then refine. */
-export function bestMatch(img: Gray, tpl: Gray, cx: number, cy: number, radius: number): { x: number; y: number; score: number } {
-  const tm = mean(tpl.data)
-  let best = { x: Math.round(cx), y: Math.round(cy), score: Infinity }
-  for (let dy = -radius; dy <= radius; dy += 2) for (let dx = -radius; dx <= radius; dx += 2) {
-    const s = score(img, tpl, tm, Math.round(cx) + dx, Math.round(cy) + dy, 2)
-    if (s < best.score) best = { x: Math.round(cx) + dx, y: Math.round(cy) + dy, score: s }
-  }
-  const coarse = best
-  best = { ...coarse, score: Infinity }
-  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-    const s = score(img, tpl, tm, coarse.x + dx, coarse.y + dy)
-    if (s < best.score) best = { x: coarse.x + dx, y: coarse.y + dy, score: s }
-  }
-  return best
+/**
+ * Best place for the template near the prediction (px, py), within `radius`.
+ * Far-away matches cost a little extra (`pull` per radius), so of two
+ * look-alikes the one where the player was heading wins.
+ */
+export type Match = {
+  x: number; y: number; score: number; raw: number
+  rival?: { x: number; y: number; raw: number }
+  /** Typical score of the surroundings (mostly grass): a real match stands out well below it. */
+  field: number
 }
 
-/** Slowly adapts the template to the player's changing look (turning, running). */
-export function blend(tpl: Gray, next: Gray, keep = 0.8): Gray {
+export function findPlayer(img: Img, tpl: Img, px: number, py: number, radius: number, pull = 6): Match {
+  const tm = lumaMean(tpl)
+  const step = tpl.w * tpl.h > 300 ? 2 : 1
+  let best: Match = { x: Math.round(px), y: Math.round(py), score: Infinity, raw: Infinity, field: Infinity }
+  const r = Math.max(1, Math.round(radius))
+  const coarse: { x: number; y: number; raw: number }[] = []
+  for (let dy = -r; dy <= r; dy += 2) for (let dx = -r; dx <= r; dx += 2) {
+    const raw = colourScore(img, tpl, tm, px + dx, py + dy, step)
+    coarse.push({ x: Math.round(px) + dx, y: Math.round(py) + dy, raw })
+    const score = raw + pull * (Math.hypot(dx, dy) / r)
+    if (score < best.score) best = { x: Math.round(px) + dx, y: Math.round(py) + dy, score, raw, field: Infinity }
+  }
+  // The best match that is clearly somewhere else (e.g. a team-mate in the same kit).
+  const apart = Math.max(tpl.w, tpl.h * 0.6)
+  let rival: { x: number; y: number; raw: number } | undefined
+  for (const c of coarse) if (Math.hypot(c.x - best.x, c.y - best.y) > apart && (!rival || c.raw < rival.raw)) rival = c
+  const c = best
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const raw = colourScore(img, tpl, tm, c.x + dx, c.y + dy)
+    const score = raw + pull * (Math.hypot(c.x + dx - px, c.y + dy - py) / r)
+    if (score < best.score) best = { x: c.x + dx, y: c.y + dy, score, raw, field: Infinity }
+  }
+  const raws = coarse.map((c) => c.raw).filter(Number.isFinite).sort((a, b) => a - b)
+  const field = raws.length ? raws[Math.floor(raws.length / 2)] : Infinity
+  return rival ? { ...best, rival, field } : { ...best, field }
+}
+
+/**
+ * How far the picture moved between two views of the same spot (the camera
+ * panning): finds the middle of `prev` in `next`. Small moves are preferred
+ * when the ground looks the same (e.g. along a mowing stripe).
+ */
+export function cameraShift(prev: Img, next: Img, margin: number): { dx: number; dy: number; raw: number } {
+  const tpl = patchRect(prev, (prev.w - 1) / 2, (prev.h - 1) / 2, Math.floor((prev.w - 1) / 2) - margin, Math.floor((prev.h - 1) / 2) - margin)
+  if (!tpl) return { dx: 0, dy: 0, raw: Infinity }
+  const m = findPlayer(next, tpl, (next.w - 1) / 2, (next.h - 1) / 2, margin, 1.5)
+  return { dx: m.x - Math.round((next.w - 1) / 2), dy: m.y - Math.round((next.h - 1) / 2), raw: m.raw }
+}
+
+/** True when another place looks about as much like the player (two in the same kit, say). */
+export const isAmbiguous = (m: Match) => !!m.rival && standsOut(m.rival.raw, m.field) && m.rival.raw < m.raw * 1.3 + 3
+
+/** The match stands out clearly from the surroundings (a player, not grass), even if blurry. */
+export const standsOut = (raw: number, field: number) => raw < field * 0.72
+
+/** Blends the template towards how the player looks now, without forgetting the original. */
+export function adapt(tpl: Img, fresh: Img, original: Img): Img {
   const data = new Float32Array(tpl.data.length)
-  for (let i = 0; i < data.length; i++) data[i] = tpl.data[i] * keep + next.data[i] * (1 - keep)
+  for (let i = 0; i < data.length; i++) data[i] = tpl.data[i] * 0.88 + fresh.data[i] * 0.08 + original.data[i] * 0.04
   return { ...tpl, data }
 }
 
-/** Above this mean difference (0–255 scale) the match is too poor: the player is lost. */
-export const LOST_SCORE = 28
-
-// ── Runner (browser) ─────────────────────────────────────────────────────────
+/** A match is doubtful when it's this much worse than the recent good ones. */
+export const DOUBT_RATIO = 2.2
+export const DOUBT_MIN = 16
+/** Doubtful for longer than this (seconds) = the player is lost. */
+export const LOST_AFTER = 0.6
+/** Look-alikes close together for longer than this = can't be sure who's who. */
+export const CONFUSED_AFTER = 3
 
 /** Where the video picture sits inside the 16:9 frame (object-fit: contain), as fractions. */
 export function contentBox(videoW: number, videoH: number) {
@@ -75,75 +130,194 @@ export function contentBox(videoW: number, videoH: number) {
 
 export type TrackResult = { points: { t: number; x: number; y: number }[]; lostAt?: number }
 
+/** Reads a window of the video around `centre` (video px) at scale `k`; returns it and its top-left (video px). */
+export type Grab = (centre: { x: number; y: number }, padWork: number, size: { bodyW: number; bodyH: number; k: number }) => { img: Img; sx: number; sy: number }
+
 /**
- * Follows the thing at `start` (0–1 on the 16:9 frame) from `from` to `to`
- * seconds, returning a position every `step` seconds. Stops early if lost.
+ * The following logic, frame by frame, shared by the browser and the tests.
+ * Positions are in video pixels; `feet` is the ring centre.
  */
-export async function trackOnDevice(src: string, opts: { from: number; to: number; start: { x: number; y: number }; size: number; step?: number; signal?: AbortSignal; onProgress?: (f: number) => void }): Promise<TrackResult> {
-  const step = opts.step ?? 0.2
+export class Follower {
+  readonly bodyW: number; readonly bodyH: number; readonly k: number
+  private hw: number; private hh: number; private radius0: number
+  private body: { x: number; y: number }
+  /** The player's own running speed on the ground (video px/s), with the camera's movement taken out. */
+  private vel = { x: 0, y: 0 }
+  /** The last view of the ground near the player, to measure camera movement. */
+  private ground: { img: Img; centre: { x: number; y: number } } | null = null
+  private tpl: Img | null = null; private original: Img | null = null
+  private good = 8
+  /** How well the player matched in the first, clear frames: the standard for "clear". */
+  private baseline = Infinity
+  private frames = 0
+  private lastT: number
+  private doubtSince: number | null = null
+  private confusedSince: number | null = null
+  lostAt?: number
+
+  constructor(feet: { x: number; y: number }, ringRadiusPx: number, t0: number) {
+    // The player's body sits above the ring: about two ring-radii tall.
+    const r = Math.max(6, ringRadiusPx)
+    this.bodyH = Math.max(14, r * 2); this.bodyW = Math.max(8, r * 0.9)
+    // Work at a scale where the body is ~32 px tall (detail for small players, speed for big ones).
+    this.k = Math.min(1, 32 / this.bodyH)
+    this.hw = Math.max(3, Math.round((this.bodyW * this.k) / 2)); this.hh = Math.max(6, Math.round((this.bodyH * this.k) / 2))
+    this.radius0 = Math.max(6, this.bodyH * this.k * 0.55)
+    this.body = { x: feet.x, y: feet.y - this.bodyH / 2 }
+    this.lastT = t0
+  }
+
+  private size() { return { bodyW: this.bodyW, bodyH: this.bodyH, k: this.k } }
+  /** The ground area used to measure camera movement: a wide strip around the player's feet. */
+  private groundSize() { return { bodyW: this.bodyW * 3, bodyH: this.bodyH * 0.9, k: this.k } }
+  private groundCentre() { return { x: this.body.x, y: this.body.y + this.bodyH * 0.6 } }
+
+  /** Takes the player's look from the first frame; false if they're off the picture. */
+  start(grab: Grab): boolean {
+    const { img, sx, sy } = grab(this.body, this.radius0, this.size())
+    this.original = patchRect(img, (this.body.x - sx) * this.k, (this.body.y - sy) * this.k, this.hw, this.hh)
+    this.tpl = this.original
+    const c = this.groundCentre()
+    this.ground = { img: grab(c, this.groundPad(), this.groundSize()).img, centre: c }
+    return !!this.original
+  }
+
+  /** Camera movement allowed between frames (work px): fast swings included. */
+  private groundPad() { return Math.max(10, Math.round(this.bodyH * this.k * 0.8)) }
+
+  /** How far the camera moved the picture since the last frame (video px). */
+  private cameraMove(grab: Grab): { x: number; y: number } {
+    if (!this.ground) return { x: 0, y: 0 }
+    const now = grab(this.ground.centre, this.groundPad(), this.groundSize()).img
+    const sh = cameraShift(this.ground.img, now, this.groundPad())
+    return sh.raw < 40 ? { x: sh.dx / this.k, y: sh.dy / this.k } : { x: 0, y: 0 }
+  }
+
+  /** The ring centre now, or null while unsure (overlap, look-alike nearby). */
+  get feet() { return this.doubtSince == null && this.confusedSince == null ? { x: this.body.x, y: this.body.y + this.bodyH / 2 } : null }
+
+  /** Follows into the frame at time t. False once the player is lost. */
+  next(t: number, grab: Grab): boolean {
+    const k = this.k
+    const dt = Math.max(1 / 60, t - this.lastT)
+    this.lastT = t
+    // Where the player should be: where they were, moved by the camera, plus their own running.
+    const cam = this.cameraMove(grab)
+    const predicted = { x: this.body.x + cam.x + this.vel.x * dt, y: this.body.y + cam.y + this.vel.y * dt }
+    const radius = this.radius0 * (this.doubtSince != null ? 1.6 : 1) + Math.hypot(this.vel.x, this.vel.y) * dt * k * 0.5
+    const { img, sx, sy } = grab(predicted, radius, this.size())
+    const m = findPlayer(img, this.tpl!, (predicted.x - sx) * k, (predicted.y - sy) * k, radius, Math.max(6, this.good * 1.5))
+    // Doubtful only when the match is poor *and* doesn't stand out from the grass
+    // (fast pans blur small players, but they still stand out).
+    const doubtful = m.raw > Math.max(DOUBT_MIN, this.good * DOUBT_RATIO) && !standsOut(m.raw, m.field)
+    // Two look-alikes close together: looks can't tell them apart, so keep to
+    // the player's running line until they separate, then take the one on it.
+    // A look-alike close by: become unsure as soon as it's near, and stay unsure
+    // (keeping to the running line) until the best match is on the line and the
+    // look-alike has clearly moved away.
+    const px = (predicted.x - sx) * k, py = (predicted.y - sy) * k
+    const reach = Math.max(this.hw, this.hh) * 1.2
+    const bestOnLine = Math.hypot(m.x - px, m.y - py) < reach
+    const rivalAway = !m.rival || !isAmbiguous(m) || Math.hypot(m.rival.x - px, m.rival.y - py) > reach * 2.5
+    const confused = this.confusedSince != null ? doubtful || !(bestOnLine && rivalAway) : !doubtful && isAmbiguous(m)
+    if (confused) {
+      this.confusedSince ??= t
+      if (t - this.confusedSince > CONFUSED_AFTER) { this.lostAt = this.confusedSince; return false }
+      this.body = predicted // keep to the running line (camera movement included)
+    } else if (doubtful) {
+      this.doubtSince ??= t
+      if (t - this.doubtSince > LOST_AFTER) { this.lostAt = this.doubtSince; return false }
+      this.body = predicted // coast on the running line through a brief overlap or blur
+    } else {
+      this.doubtSince = null; this.confusedSince = null
+      const found = { x: sx + m.x / k, y: sy + m.y / k }
+      // Running speed on the ground: the move on screen minus the camera's move.
+      this.vel = { x: this.vel.x * 0.6 + ((found.x - this.body.x - cam.x) / dt) * 0.4, y: this.vel.y * 0.6 + ((found.y - this.body.y - cam.y) / dt) * 0.4 }
+      this.body = found
+      this.frames++
+      if (this.frames <= 10) this.baseline = Math.min(this.baseline === Infinity ? m.raw : this.baseline, m.raw) * 0.5 + m.raw * 0.5
+      // Only learn from clear matches, so blur or grass never becomes "the player".
+      const clear = m.raw < Math.max(DOUBT_MIN * 0.6, this.baseline * 1.5) && standsOut(m.raw, m.field)
+      if (clear) {
+        this.good = this.good * 0.9 + m.raw * 0.1
+        const fresh = patchRect(img, m.x, m.y, this.hw, this.hh)
+        if (fresh) this.tpl = adapt(this.tpl!, fresh, this.original!)
+      }
+    }
+    // Next time, measure the camera around the player's new position.
+    const c = this.groundCentre()
+    this.ground = { img: grab(c, this.groundPad(), this.groundSize()).img, centre: c }
+    return true
+  }
+}
+
+/**
+ * Follows the player whose ring is at `start` (0–1 on the 16:9 frame, the
+ * ring's centre at their feet; `ringRadius` as a fraction of the frame width)
+ * from `from` to `to` seconds. Returns the ring centre every `every` seconds.
+ */
+export async function trackOnDevice(src: string, opts: {
+  from: number; to: number; start: { x: number; y: number }; ringRadius: number
+  every?: number; signal?: AbortSignal; onProgress?: (f: number) => void
+}): Promise<TrackResult> {
+  const every = opts.every ?? 0.2
   const video = document.createElement("video")
   video.muted = true; video.playsInline = true; video.preload = "auto"; video.src = src
   await new Promise<void>((res, rej) => { video.onloadeddata = () => res(); video.onerror = () => rej(new Error("Couldn't read the video")) })
-  const W = 480
-  const box = contentBox(video.videoWidth || 16, video.videoHeight || 9)
-  const H = Math.round(W * (9 / 16))
-  const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H
+  const VW = video.videoWidth || 1280, VH = video.videoHeight || 720
+  const box = contentBox(VW, VH)
+  const toV = (p: { x: number; y: number }) => ({ x: ((p.x - box.x) / box.w) * VW, y: ((p.y - box.y) / box.h) * VH })
+  const toF = (v: { x: number; y: number }) => ({ x: box.x + (v.x / VW) * box.w, y: box.y + (v.y / VH) * box.h })
+
+  const canvas = document.createElement("canvas")
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!
-  const frameAt = async (t: number): Promise<Gray> => {
-    await new Promise<void>((res) => { video.onseeked = () => res(); video.currentTime = t })
-    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H)
-    ctx.drawImage(video, box.x * W, box.y * H, box.w * W, box.h * H)
-    return toGray(ctx.getImageData(0, 0, W, H).data, W, H)
+  const grab: Grab = (centre, pad, { bodyW, bodyH, k }) => {
+    const sw = (bodyW + (2 * pad) / k) * 1.2, sh = (bodyH + (2 * pad) / k) * 1.2
+    const sx = Math.round(centre.x - sw / 2), sy = Math.round(centre.y - sh / 2)
+    const cw = Math.max(1, Math.round(sw * k)), ch = Math.max(1, Math.round(sh * k))
+    canvas.width = cw; canvas.height = ch
+    ctx.imageSmoothingEnabled = false // same pixels as the tested matching (no blurring when shrinking)
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cw, ch)
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch)
+    return { img: toRGB(ctx.getImageData(0, 0, cw, ch).data, cw, ch), sx, sy }
   }
-  const grab = (): Gray => {
-    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H)
-    ctx.drawImage(video, box.x * W, box.y * H, box.w * W, box.h * H)
-    return toGray(ctx.getImageData(0, 0, W, H).data, W, H)
-  }
-  // Patch about the size of the ring (a player), within sensible limits.
-  const half = Math.max(6, Math.min(24, Math.round(opts.size * W * 0.7)))
-  let x = opts.start.x * W, y = opts.start.y * H
-  let tpl = patch(await frameAt(opts.from), x, y, half)
+  const seekTo = (t: number) => new Promise<void>((res) => { video.onseeked = () => res(); video.currentTime = t })
+
+  const follower = new Follower(toV(opts.start), (opts.ringRadius / box.w) * VW, opts.from)
+  await seekTo(opts.from)
   const out: TrackResult = { points: [] }
-  const radius = Math.max(12, Math.round(half * 1.5))
-  /** Matches one frame; false when the player is lost. */
-  const follow = (img: Gray, t: number) => {
-    const m = bestMatch(img, tpl!, x, y, radius)
-    if (m.score > LOST_SCORE) { out.lostAt = t; return false }
-    x = m.x; y = m.y
-    out.points.push({ t, x: x / W, y: y / H })
-    const fresh = patch(img, x, y, half)
-    if (fresh) tpl = blend(tpl!, fresh)
-    opts.onProgress?.((t - opts.from) / Math.max(step, opts.to - opts.from))
+  if (!follower.start(grab)) { video.removeAttribute("src"); video.load(); return out }
+  let nextOut = opts.from + every
+  const step = (t: number) => {
+    if (!follower.next(t, grab)) { out.lostAt = follower.lostAt; return false }
+    const f = follower.feet
+    if (t >= nextOut - 0.01 && f) { out.points.push({ t, ...toF(f) }); nextOut = t + every }
+    opts.onProgress?.((t - opts.from) / Math.max(0.1, opts.to - opts.from))
     return true
   }
+
   try {
-    if (!tpl) return out
     const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number }
     if (v.requestVideoFrameCallback) {
-      // Fast path: play the hidden copy at double speed and read frames as
-      // they're shown (seeking to every moment makes the browser re-decode).
+      // Play the hidden copy and look at every frame as it's shown.
       await new Promise<void>((resolve) => {
-        let next = opts.from + step
         const done = () => { video.pause(); resolve() }
         const onFrame = (_: number, meta: { mediaTime: number }) => {
           if (opts.signal?.aborted) return done()
-          if (meta.mediaTime >= next - 0.02) {
-            if (!follow(grab(), meta.mediaTime)) return done()
-            next = meta.mediaTime + step
-          }
+          if (meta.mediaTime > opts.from && !step(meta.mediaTime)) return done()
           if (meta.mediaTime >= opts.to - 0.02 || video.ended) return done()
           v.requestVideoFrameCallback!(onFrame)
         }
         v.requestVideoFrameCallback!(onFrame)
         video.onended = done
-        video.playbackRate = 2
+        video.playbackRate = 1 // every frame: skipping frames during fast pans loses the player
         void video.play().catch(() => done())
       })
     } else {
-      for (let t = opts.from + step; t <= opts.to + 1e-6; t += step) {
+      for (let t = opts.from + 0.08; t <= opts.to + 1e-6; t += 0.08) {
         if (opts.signal?.aborted) break
-        if (!follow(await frameAt(t), t)) break
+        await seekTo(t)
+        if (!step(t)) break
       }
     }
   } finally {

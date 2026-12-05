@@ -331,7 +331,8 @@ export function AnalysisWorkspace({ active }: Props) {
     const base = selectedDrawing
     const here = drawingAt(base, time)
     const centre = here.points[0]
-    const size = here.points[1] ? Math.hypot(here.points[1].x - centre.x, here.points[1].y - centre.y) : 0.03
+    // Ring radius as a fraction of the frame width (drawings use a 1600×900 frame).
+    const ringRadius = here.points[1] ? Math.hypot((here.points[1].x - centre.x) * 1600, (here.points[1].y - centre.y) * 900) / 1600 : 0.02
     const tagHere = project.tags.find((t) => t.sourceId === base.sourceId && time >= t.start && time < t.end)
     const to = Math.min(source?.duration ?? time + 8, tagHere?.end ?? time + 8)
     if (to - time < 0.3) { say("Move back a little: there's nothing left of the clip to follow"); return }
@@ -340,7 +341,7 @@ export function AnalysisWorkspace({ active }: Props) {
     autoAbort.current = ctrl
     setAuto(0)
     try {
-      const res = await trackOnDevice(src, { from: time, to, start: centre, size, signal: ctrl.signal, onProgress: (f) => setAuto(Math.min(1, f)) })
+      const res = await trackOnDevice(src, { from: time, to, start: centre, ringRadius, signal: ctrl.signal, onProgress: (f) => setAuto(Math.min(1, f)) })
       // Stay visible to the end of the clip, so a lost ring can be dragged back on.
       let d = setKeyAt({ ...base, end: Math.max(base.end, to) }, time, here.points)
       for (const pt of res.points) {

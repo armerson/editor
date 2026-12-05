@@ -226,14 +226,18 @@ The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `cli
   same positions (checked: 0.20 at 0:26 and 0.65 at 0:29 in editor and video).
   Movement between positions is a smooth curve (cubic Hermite through every
   position, timed by when they were set), not straight lines.
-- **Auto-follow** (`tracker.ts`, tested): on-device template matching, no AI
-  or server. It keeps a small picture of the ringed player and, playing a
-  hidden copy of the video at 2×, finds the best match nearby every 0.2 s
-  (allowing for light changes, slowly adapting to the player turning). It
-  stops and says so when the match gets poor (player hidden or lost); the
-  coach drags the ring back on and taps "Auto-follow from here". Measured on
-  a synthetic run with a decoy: within 3 px (1280-wide frame) over 8 s,
-  followed in 4.4 s; stopped correctly when the player went behind a block.
+- **Auto-follow** (`tracker.ts`, `Follower`, tested), rebuilt after real
+  Veo testing: follows the player's **body above the ring, in colour**,
+  reading a small window at **full resolution every frame**; **measures the
+  camera's panning** from the ground and removes it, so the player's own
+  running line predicts where they'll be; when a **same-kit look-alike**
+  overlaps it keeps to that line until they separate; judges matches against
+  the surrounding grass (blur from fast pans) and **only learns from clear
+  matches**; stops and says "lost" rather than guessing. On synthetic
+  Veo-like clips (`scripts/tracking-clip-*.cjs`, checked by
+  `trackOffline.test.ts`): easy clip 48/48 positions within 3 px; hard clip
+  (small players, same-kit team-mate crossing, opponent in front, fast camera
+  swings, heavy compression) 41/46 on target in the browser, previously 6/47.
 
 ### Tests and checks
 
