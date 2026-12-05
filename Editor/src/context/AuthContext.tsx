@@ -24,6 +24,10 @@ export interface AuthUser {
 }
 
 export interface AuthContextValue extends AuthUser {
+  /** Signed in (or holding a tester token). The app works without; server features need it. */
+  signedIn: boolean
+  /** Show the sign-in dialog. */
+  requestSignIn: () => void
   logout: () => void
   refreshUser: () => Promise<void>
   incrementRendersUsed: () => void
@@ -49,10 +53,14 @@ function claimsToUser(claims: JwtClaims | null): AuthUser {
 
 export function AuthProvider({
   children,
+  signedIn,
   onLogout,
+  onRequestSignIn,
 }: {
   children: ReactNode
+  signedIn: boolean
   onLogout: () => void
+  onRequestSignIn: () => void
 }) {
   const [user, setUser] = useState<AuthUser>(() => {
     const jwt = getStoredJwt()
@@ -84,19 +92,20 @@ export function AuthProvider({
     }
   }, [])
 
-  // Refresh on mount to get up-to-date render counts from the server
+  // On load and after signing in or out: plan and render counts for this session.
   useEffect(() => {
-    // refreshUser only sets state after the network request resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    const jwt = getStoredJwt()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the stored session
+    setUser(claimsToUser(jwt ? decodeJwtClaims(jwt) : null))
     void refreshUser()
-  }, [refreshUser])
+  }, [refreshUser, signedIn])
 
   const incrementRendersUsed = useCallback(() => {
     setUser((u) => ({ ...u, rendersUsed: u.rendersUsed + 1 }))
   }, [])
 
   return (
-    <AuthContext.Provider value={{ ...user, logout, refreshUser, incrementRendersUsed }}>
+    <AuthContext.Provider value={{ ...user, signedIn, requestSignIn: onRequestSignIn, logout, refreshUser, incrementRendersUsed }}>
       {children}
     </AuthContext.Provider>
   )

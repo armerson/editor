@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { searchMusic, type MusicTrack } from "../lib/renderApi"
+import { useAuth } from "../context/AuthContext"
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -17,6 +18,8 @@ type Props = {
 }
 
 export function MusicSearch({ onSelectTrack }: Props) {
+  // Music search goes through our server, so it needs an account.
+  const { signedIn, requestSignIn } = useAuth()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<MusicTrack[]>([])
@@ -87,7 +90,7 @@ export function MusicSearch({ onSelectTrack }: Props) {
       {/* Toggle button */}
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { if (!signedIn) { requestSignIn(); return } setOpen((v) => !v) }}
         className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs hover:bg-neutral-700"
       >
         <svg className="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden>

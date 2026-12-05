@@ -91,7 +91,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [renderState, setRenderState] = useState<RenderState>(IDLE_RENDER)
   const [uploadNote, setUploadNote] = useState<string | null>(null)
-  const { incrementRendersUsed, refreshUser } = useAuth()
+  const { incrementRendersUsed, refreshUser, signedIn, requestSignIn } = useAuth()
   const { profiles: clubProfiles, addProfile: addClubProfile, deleteProfile: deleteClubProfile } = useClubProfiles()
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -347,6 +347,8 @@ export default function App({ active = true }: { active?: boolean }) {
 
   const handleRenderOnServer = async () => {
     if (serverBusy || deviceValidationErrors.length > 0) return
+    // Server renders need an account; making the video on this device doesn't.
+    if (!signedIn) { toast("Sign in to make the video on our server"); requestSignIn(); return }
     setRenderState({ ...IDLE_RENDER, status: "submitting" })
     try {
       const project = buildProjectSnapshot(await uploadForServer())

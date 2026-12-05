@@ -3,8 +3,18 @@ import { useAuth } from "../context/AuthContext"
 import { TIER_COLORS, TIER_LABELS, TIER_RENDER_LIMIT } from "../lib/auth"
 
 export function AccountMenu({ onUpgrade }: { onUpgrade: () => void }) {
-  const { email, tier, rendersUsed, renderLimit, logout } = useAuth()
+  const { email, tier, rendersUsed, renderLimit, logout, signedIn, requestSignIn } = useAuth()
   const [open, setOpen] = useState(false)
+
+  // No account needed to edit or make videos on this device.
+  if (!signedIn) {
+    return (
+      <button type="button" onClick={requestSignIn}
+        className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-300 hover:bg-neutral-800">
+        Sign in
+      </button>
+    )
+  }
 
   const limit = renderLimit === Infinity ? TIER_RENDER_LIMIT.pro : renderLimit
   const isUnlimited = renderLimit === Infinity
@@ -76,7 +86,7 @@ export function AccountMenu({ onUpgrade }: { onUpgrade: () => void }) {
 
             <button
               type="button"
-              onClick={logout}
+              onClick={() => { setOpen(false); logout() }}
               className="w-full rounded-lg border border-neutral-700 py-1.5 text-sm text-neutral-400 hover:bg-neutral-800 hover:text-white"
             >
               Sign out
