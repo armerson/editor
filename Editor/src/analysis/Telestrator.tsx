@@ -126,6 +126,13 @@ type ToolbarProps = {
   onDelete: () => void
   onClear: () => void
   onShowFor: (seconds: number | "clip") => void
+  /** Follow player (keyframes) for the selected drawing. */
+  onFollow: () => void
+  onStopFollow: () => void
+  onRemoveKey: () => void
+  onStep: (seconds: number) => void
+  keyCount: number
+  atKey: boolean
   onFreeze: () => void
   onSlowMo: () => void
   coaching: boolean
@@ -167,6 +174,27 @@ export function DrawToolbar(p: ToolbarProps) {
             <button type="button" disabled={!p.canRedo} onClick={p.onRedo} className={chip} aria-label="Redo">↷ Redo</button>
             <button type="button" onClick={p.onClear} className={chip}>Clear these</button>
           </div>
+          {p.selected && (p.selected.kind === "circle" || p.selected.kind === "spotlight" || p.selected.kind === "number" || p.selected.kind === "text" || p.keyCount > 0) && (
+            <div className="space-y-1.5 rounded-lg border border-yellow-700/40 bg-yellow-500/5 p-2 text-[11px] text-neutral-300">
+              {p.keyCount === 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onClick={p.onFollow} className={`${chip} border-yellow-600 text-yellow-300`}>🎯 Follow player</button>
+                  <span className="text-neutral-500">Makes it move with a player across the clip.</span>
+                </div>
+              ) : (
+                <>
+                  <p>🎯 Following: <b>{p.keyCount}</b> position{p.keyCount === 1 ? "" : "s"}{p.atKey ? " · one here" : ""}. Step forward, then drag it back onto the player. It glides in between.</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onClick={() => p.onStep(-0.5)} className={chip}>◂ 0.5s</button>
+                    <button type="button" onClick={() => p.onStep(0.5)} className={chip}>0.5s ▸</button>
+                    <button type="button" onClick={() => p.onStep(1)} className={chip}>1s ▸</button>
+                    {p.atKey && <button type="button" onClick={p.onRemoveKey} className={chip}>Remove position here</button>}
+                    <button type="button" onClick={p.onStopFollow} className={`${chip} text-neutral-400`}>Stop following</button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           {p.selected ? (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-300">
               Selected {p.selected.kind}: show for

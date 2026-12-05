@@ -218,6 +218,13 @@ The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `cli
   freezes snap to a frame; coaching playback checks every frame instead of
   four times a second.
 
+- **Follow player**: select a ring, spotlight, number or label and tap
+  "🎯 Follow player"; step forward (0.5 s / 1 s buttons) and drag it back
+  onto the player; it glides between the positions (keyframes in
+  `Drawing.keys`, `drawingAt`/`setKeyAt`, tested). Positions show as white
+  marks on the scrubber; remove one, or stop following. The export uses the
+  same positions (checked: 0.20 at 0:26 and 0.65 at 0:29 in editor and video).
+
 ### Tests and checks
 
 48 unit tests in `Editor/src` (clip timing, freeze/slow-motion pieces,
@@ -231,7 +238,7 @@ phone**: do that before telling coaches it's ready.
 ### Limitations
 
 - Frame rate is measured once the video has played for a moment (until then 30 fps is assumed); browsers without `requestVideoFrameCallback` (older Firefox) keep 30 fps.
-- Drawings are positioned by hand and stay still (no keyframes or tracking).
+- Following is manual (the coach places a few positions; no automatic tracking) and moves in straight lines between them.
 - Voice-over is recorded per clip in one take (re-record to change it).
 - Very long full-match files may be slow to keep on a phone; trimming in Veo
   first helps. Browsers may limit storage; "Free up space" protects anything
@@ -241,7 +248,7 @@ phone**: do that before telling coaches it's ready.
 
 ### Future opportunities
 
-Keyframed drawings that follow a player; side-by-side compare; voice-over
+Side-by-side compare; arrows that follow two players; voice-over
 editing; sharing a review link inside ClubOS with permissions; importing
 Veo's own event export directly once its format is published; reading
 squads straight from ClubOS with the coach's permission.

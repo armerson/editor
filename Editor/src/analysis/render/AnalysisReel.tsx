@@ -5,7 +5,7 @@
 import { AbsoluteFill, Freeze, Img, Sequence, interpolate, useCurrentFrame } from "remotion"
 import { Audio, Video } from "@remotion/media"
 import { DrawingLayer } from "../DrawingLayer"
-import { sourceTimeAt, visibleDrawings } from "../model"
+import { drawingAt, sourceTimeAt, visibleDrawings } from "../model"
 import { zoomStyle } from "../view"
 import { FADE_FRAMES, REEL_FPS, segmentFrames, type AnalysisReelProps, type ReelSegment } from "./buildReel"
 
@@ -26,7 +26,7 @@ function ClipDrawings({ s }: { s: ReelSegment }) {
   const frame = useCurrentFrame()
   const t = sourceTimeAt(s.pieces, frame / REEL_FPS)
   const sourceId = s.drawings[0]?.sourceId
-  return sourceId ? <DrawingLayer drawings={visibleDrawings(s.drawings, sourceId, t)} /> : null
+  return sourceId ? <DrawingLayer drawings={visibleDrawings(s.drawings, sourceId, t).map((d) => drawingAt(d, t))} /> : null
 }
 
 function Clip({ s, fade }: { s: ReelSegment; fade: boolean }) {

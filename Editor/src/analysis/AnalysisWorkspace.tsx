@@ -7,7 +7,7 @@ import { DrawingLayer } from "./DrawingLayer"
 import { DrawSurface, DrawToolbar, type Tool } from "./Telestrator"
 import {
   CATEGORY_COLOURS, DRAW_COLOURS, addCategory, createTag, crossedFreeze, filterTags, formatClock, matchSource, newProject, parseAnalysisProject, rateAt, removeCategory, setTagBound, visibleDrawings,
-  newPlaylist, type AnalysisProject, type AnalysisSource, type Drawing, type Playlist, type Tag,
+  newPlaylist, drawingAt, hasKeyAt, removeKeyAt, setKeyAt, type AnalysisProject, type AnalysisSource, type Drawing, type Playlist, type Tag,
 } from "./model"
 import { audioKey, deleteAnalysis, listAnalyses, loadAnalysis, loadAnalysisById, loadSourceFile, saveAnalysis, storeSourceFile } from "./storage"
 import { ReviewPanel } from "./ReviewPanel"
@@ -299,14 +299,30 @@ export function AnalysisWorkspace({ active }: Props) {
   }
   const undo = () => { const prev = past.at(-1); if (!prev) return; setFuture((f) => [project.drawings, ...f]); setPast((h) => h.slice(0, -1)); update((p) => ({ ...p, drawings: prev })); setDrawSelected(null) }
   const redo = () => { const next = future[0]; if (!next) return; setPast((h) => [...h, project.drawings]); setFuture((f) => f.slice(1)); update((p) => ({ ...p, drawings: next })) }
-  const shown = activeSourceId ? visibleDrawings(project.drawings, activeSourceId, time) : []
+  // Drawings where they are at this moment (followed ones glide between their positions).
+  const shown = activeSourceId ? visibleDrawings(project.drawings, activeSourceId, time).map((d) => drawingAt(d, time)) : []
   const selectedDrawing = project.drawings.find((d) => d.id === drawSelected) ?? null
   const openDrawing = (open: boolean) => { setDrawOpen(open); if (open) { player.current?.pause(); if (freezeTimer.current) { window.clearTimeout(freezeTimer.current); freezeTimer.current = null } } else setDrawSelected(null) }
   const changeDrawing = (d: Drawing, commit: boolean) => {
     if (!commit && !dragging.current) { dragging.current = true; setPast((h) => [...h.slice(-49), project.drawings]); setFuture([]) }
     if (commit) dragging.current = false
-    update((p) => ({ ...p, drawings: p.drawings.map((x) => (x.id === d.id ? d : x)) }))
+    // A followed drawing moved at this moment gets a position here instead of moving everywhere.
+    update((p) => ({ ...p, drawings: p.drawings.map((x) => (x.id !== d.id ? x : x.keys?.length ? setKeyAt(x, time, d.points) : d)) }))
   }
+  const followSelected = () => {
+    if (!selectedDrawing) return
+    const here = drawingAt(selectedDrawing, time)
+    const tagHere = project.tags.find((t) => t.sourceId === selectedDrawing.sourceId && time >= t.start && time <= t.end)
+    const followed = setKeyAt({ ...selectedDrawing, end: Math.max(selectedDrawing.end, tagHere?.end ?? time + 8) }, time, here.points)
+    setDrawings(project.drawings.map((d) => (d.id === followed.id ? followed : d)))
+    say("Now step forward and drag it back onto the player")
+  }
+  const stopFollowing = () => {
+    if (!selectedDrawing) return
+    const here = drawingAt(selectedDrawing, time)
+    setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, points: here.points, keys: undefined } : d)))
+  }
+  const removeKeyHere = () => { if (selectedDrawing) setDrawings(project.drawings.map((d) => (d.id === selectedDrawing.id ? removeKeyAt(d, time) : d))) }
   const showFor = (s: number | "clip") => {
     if (!selectedDrawing) return
     const tagHere = project.tags.find((t) => t.sourceId === selectedDrawing.sourceId && selectedDrawing.start >= t.start && selectedDrawing.start <= t.end)
@@ -458,7 +474,8 @@ export function AnalysisWorkspace({ active }: Props) {
           onFps={(fps) => { const id = activeSourceId; if (id) update((p) => ({ ...p, sources: p.sources.map((x) => (x.id === id ? { ...x, fps } : x)) })) }}
           markers={[...markers,
             ...project.freezes.filter((f) => f.sourceId === activeSourceId).map((f) => ({ id: `freeze:${f.id}`, time: f.time, color: "#e0f2fe", label: `Freeze ${f.seconds}s at ${formatClock(f.time)}` })),
-            ...project.slowMos.filter((m) => m.sourceId === activeSourceId).map((m) => ({ id: `slow:${m.id}`, time: m.start, color: "#67e8f9", label: `Slow motion at ${formatClock(m.start)}` }))]}
+            ...project.slowMos.filter((m) => m.sourceId === activeSourceId).map((m) => ({ id: `slow:${m.id}`, time: m.start, color: "#67e8f9", label: `Slow motion at ${formatClock(m.start)}` })),
+            ...(drawOpen && selectedDrawing?.keys ? selectedDrawing.keys.map((k, i) => ({ id: `key:${i}`, time: k.t, color: "#ffffff", label: `Position ${i + 1} at ${formatClock(k.t, true)}` })) : [])]}
           overlay={<>
             <DrawingLayer drawings={shown} selectedId={drawOpen ? drawSelected : null} />
             {drawOpen && activeSourceId && (
@@ -469,6 +486,7 @@ export function AnalysisWorkspace({ active }: Props) {
           </>}
           range={selected && selected.sourceId === activeSourceId ? { start: selected.start, end: selected.end, color: catById.get(selected.categoryId)?.color ?? "#fff" } : null}
           onTime={onTime} onMarker={(id) => {
+            if (id.startsWith("key:")) { const k = selectedDrawing?.keys?.[Number(id.slice(4))]; if (k) player.current?.seek(k.t); return }
             if (id.startsWith("freeze:") || id.startsWith("slow:")) { const [kind, rest] = id.split(":"); const at = kind === "freeze" ? project.freezes.find((f) => f.id === rest)?.time : project.slowMos.find((m) => m.id === rest)?.start; if (at != null) player.current?.seek(at); return }
             const t = project.tags.find((x) => x.id === id); if (t) selectTag(t)
           }}
@@ -492,7 +510,9 @@ export function AnalysisWorkspace({ active }: Props) {
             canUndo={past.length > 0} canRedo={future.length > 0} onUndo={undo} onRedo={redo}
             selected={selectedDrawing} onDelete={() => { setDrawings(project.drawings.filter((d) => d.id !== drawSelected)); setDrawSelected(null) }}
             onClear={() => { const ids = new Set(shown.map((d) => d.id)); if (ids.size) setDrawings(project.drawings.filter((d) => !ids.has(d.id))) }}
-            onShowFor={showFor} onFreeze={addFreeze} onSlowMo={addSlowMo} coaching={coaching} setCoaching={setCoaching} />
+            onShowFor={showFor} onFollow={followSelected} onStopFollow={stopFollowing} onRemoveKey={removeKeyHere}
+            onStep={(s) => player.current?.skip(s)} keyCount={selectedDrawing?.keys?.length ?? 0} atKey={!!selectedDrawing && hasKeyAt(selectedDrawing, time)}
+            onFreeze={addFreeze} onSlowMo={addSlowMo} coaching={coaching} setCoaching={setCoaching} />
         )}
         {source && (project.freezes.some((f) => f.sourceId === source.id) || project.slowMos.some((m) => m.sourceId === source.id)) && (
           <div className="mt-1.5 flex flex-wrap gap-1 text-[10px]">

@@ -101,6 +101,11 @@ export type Drawing = {
   /** Shown while the video is between these times (seconds into the source). */
   start: number
   end: number
+  /**
+   * "Follow player": positions at moments in the video. Between them the
+   * drawing glides; before the first and after the last it stays put.
+   */
+  keys?: { t: number; points: Point[] }[]
 }
 
 export type Freeze = { id: string; sourceId: string; time: number; seconds: number }
@@ -311,3 +316,35 @@ export function sourceTimeAt(pieces: Piece[], t: number): number {
 export function newPlaylist(name: string, tagIds: string[] = [], titleFor: (id: string) => string = () => ""): Playlist {
   return { id: uid(), name, transition: "fade", titles: true, items: tagIds.map((tagId) => ({ id: uid(), tagId, title: titleFor(tagId), note: "" })) }
 }
+
+/** A drawing where it is at `time` (follows its keyframes, if it has any). */
+export function drawingAt(d: Drawing, time: number): Drawing {
+  const keys = d.keys
+  if (!keys?.length) return d
+  if (time <= keys[0].t) return { ...d, points: keys[0].points }
+  const last = keys[keys.length - 1]
+  if (time >= last.t) return { ...d, points: last.points }
+  const i = keys.findIndex((k) => k.t > time)
+  const a = keys[i - 1], b = keys[i]
+  const f = (time - a.t) / (b.t - a.t)
+  return { ...d, points: a.points.map((p, j) => { const q = b.points[j] ?? p; return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f } }) }
+}
+
+/** Keyframes closer than this are the same moment. */
+const KEY_SNAP = 0.04
+
+/** Sets the drawing's position at `time` (adds or replaces a keyframe), keeping keys in time order. */
+export function setKeyAt(d: Drawing, time: number, points: Point[]): Drawing {
+  const keys = (d.keys ?? []).filter((k) => Math.abs(k.t - time) > KEY_SNAP)
+  keys.push({ t: time, points: points.map(clampPoint) })
+  keys.sort((a, b) => a.t - b.t)
+  return { ...d, keys, start: Math.min(d.start, keys[0].t), end: Math.max(d.end, keys[keys.length - 1].t) }
+}
+
+/** Removes the keyframe at `time`; with none left, the drawing stops following. */
+export function removeKeyAt(d: Drawing, time: number): Drawing {
+  const keys = (d.keys ?? []).filter((k) => Math.abs(k.t - time) > KEY_SNAP)
+  return keys.length ? { ...d, keys } : { ...d, keys: undefined }
+}
+
+export const hasKeyAt = (d: Drawing, time: number) => !!d.keys?.some((k) => Math.abs(k.t - time) <= KEY_SNAP)
