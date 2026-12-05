@@ -108,9 +108,25 @@ export type MusicTrackData = {
   loop?: boolean;
 };
 
+/**
+ * Scoreboard look. 'classic' is the original dark box (the default, so older
+ * projects render unchanged); 'broadcast' is a TV-style bar with badges and
+ * the club colour; 'minimal' is a small pill that covers as little of the
+ * pitch as possible (good for vertical video).
+ */
+export type ScoreboardStyle = 'classic' | 'broadcast' | 'minimal';
+export const SCOREBOARD_STYLES: ScoreboardStyle[] = ['classic', 'broadcast', 'minimal'];
+
 /** Scoreboard overlay (e.g. team names, score, clock) */
 export type ScoreboardOverlayData = {
   visible?: boolean;
+  /** Look of the scoreboard (default 'classic'). */
+  style?: ScoreboardStyle;
+  /** Club colour (CSS hex), used by the broadcast and minimal styles. */
+  accentColor?: string;
+  /** Badges shown by the broadcast style (data: or https: addresses). */
+  homeBadgeUrl?: string;
+  awayBadgeUrl?: string;
   homeTeamName?: string;
   awayTeamName?: string;
   homeScore?: number;

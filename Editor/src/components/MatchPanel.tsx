@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from "react"
 import type { IntroData, ScoreboardData } from "../types"
+import type { ScoreboardStyle } from "../../../Renderer/src/types/reel"
+import { DEFAULT_ACCENT } from "../../../Renderer/src/components/ScoreboardStyles"
 import { Field, MoreOptions, NumberInput, Panel, Toggle } from "./ui"
 import { inputClass } from "./uiClasses"
 
@@ -46,6 +48,7 @@ export function MatchPanel({ intro, setIntro, introEnabled, setIntroEnabled, sco
           <Field label="Date"><input type="text" value={intro.matchDate} onChange={(e) => setText("matchDate", e.target.value)} placeholder="11 Mar 2026" className={inputClass} /></Field>
           <Field label="Competition"><input type="text" value={intro.competition} onChange={(e) => setText("competition", e.target.value)} placeholder="League or cup" className={inputClass} /></Field>
         </div>
+        <ScoreboardLook scoreboard={scoreboard} setScoreboard={setScoreboard} />
         <MoreOptions>
           <div className="flex items-center justify-between"><span className="text-xs text-neutral-300">Intro card</span><Toggle on={introEnabled} onChange={setIntroEnabled} label="Intro card" /></div>
           <Field label="Age group"><input type="text" value={intro.ageGroup} onChange={(e) => setText("ageGroup", e.target.value)} placeholder="U12" className={inputClass} /></Field>
@@ -60,5 +63,39 @@ export function MatchPanel({ intro, setIntro, introEnabled, setIntroEnabled, sco
         </MoreOptions>
       </div>
     </Panel>
+  )
+}
+
+const LOOKS: { id: ScoreboardStyle; label: string; hint: string }[] = [
+  { id: "classic", label: "Classic", hint: "Dark box" },
+  { id: "broadcast", label: "TV", hint: "Badges and club colour" },
+  { id: "minimal", label: "Minimal", hint: "Small, covers less" },
+]
+
+/** Scoreboard look and club colour. Saved with club branding. */
+function ScoreboardLook({ scoreboard, setScoreboard }: Pick<Props, "scoreboard" | "setScoreboard">) {
+  const current = scoreboard.style ?? "classic"
+  const usesColour = current !== "classic"
+  return (
+    <div>
+      <span className="mb-1 block text-[10px] font-medium text-neutral-400">Scoreboard look</span>
+      <div className="flex items-stretch gap-1.5" role="radiogroup" aria-label="Scoreboard look">
+        {LOOKS.map((look) => (
+          <button key={look.id} type="button" role="radio" aria-checked={current === look.id} title={look.hint}
+            onClick={() => setScoreboard((s) => ({ ...s, style: look.id }))}
+            className={`flex-1 rounded-lg border px-2 py-1.5 text-xs ${current === look.id ? "border-yellow-500 bg-yellow-500/10 text-yellow-300" : "border-neutral-700 text-neutral-300 hover:bg-neutral-800"}`}>
+            {look.label}
+          </button>
+        ))}
+        {usesColour && (
+          <label title="Club colour" className="relative flex w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-neutral-700 hover:border-yellow-500">
+            <span className="h-5 w-5 rounded-full border border-white/30" style={{ background: scoreboard.accentColor || DEFAULT_ACCENT }} />
+            <input type="color" aria-label="Club colour" value={scoreboard.accentColor || DEFAULT_ACCENT}
+              onChange={(e) => setScoreboard((s) => ({ ...s, accentColor: e.target.value }))}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+          </label>
+        )}
+      </div>
+    </div>
   )
 }

@@ -1,11 +1,19 @@
-// v3 — scorer inside the scoreboard box, below the score row
+// Three looks: classic (v3 — scorer inside the box, below the score row), broadcast and minimal.
 import React from 'react';
 import { AbsoluteFill, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
+import { BroadcastScoreboard, MinimalScoreboard } from './ScoreboardStyles';
 
 type ScoreboardOverlayProps = ScoreboardOverlayData;
 
-export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
+export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = (props) => {
+  if (props.visible === false) return null;
+  if (props.style === 'broadcast') return <BroadcastScoreboard {...props} />;
+  if (props.style === 'minimal') return <MinimalScoreboard {...props} />;
+  return <ClassicScoreboard {...props} />;
+};
+
+const ClassicScoreboard: React.FC<ScoreboardOverlayProps> = ({
   visible = true,
   homeTeamName = 'HOME',
   awayTeamName = 'AWAY',

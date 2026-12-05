@@ -292,6 +292,8 @@ export default function App({ active = true }: { active?: boolean }) {
       ageGroup: intro.ageGroup,
       introDurationSeconds: intro.durationSeconds,
       scoreboardHomeTeamName: scoreboard.homeTeamName,
+      scoreboardStyle: scoreboard.style,
+      scoreboardAccent: scoreboard.accentColor,
       outroEnabled: outro.enabled,
       sponsorLogoUrls: outro.sponsorLogoUrls.filter(keep),
       outroDurationSeconds: outro.durationSeconds,
@@ -311,7 +313,13 @@ export default function App({ active = true }: { active?: boolean }) {
   const handleApplyClubProfile = (profile: ClubProfile) => {
     rememberBranding(profile.id)
     setIntro((prev) => ({ ...prev, teamName: profile.teamName, homeBadgeUrl: profile.homeBadgeUrl, ageGroup: profile.ageGroup, durationSeconds: profile.introDurationSeconds }))
-    setScoreboard((prev) => ({ ...prev, homeTeamName: profile.scoreboardHomeTeamName || profile.teamName }))
+    setScoreboard((prev) => ({
+      ...prev,
+      homeTeamName: profile.scoreboardHomeTeamName || profile.teamName,
+      // Older saved branding has no scoreboard look: keep the current one.
+      ...(profile.scoreboardStyle ? { style: profile.scoreboardStyle } : {}),
+      ...(profile.scoreboardAccent ? { accentColor: profile.scoreboardAccent } : {}),
+    }))
     setOutro((prev) => ({ ...prev, enabled: profile.outroEnabled, sponsorLogoUrls: profile.sponsorLogoUrls, durationSeconds: profile.outroDurationSeconds }))
     toast(`Branding "${profile.name}" applied`)
   }
