@@ -103,3 +103,20 @@ export async function imageFileToDataUrl(file: File, maxSize = 400, quality = 0.
     URL.revokeObjectURL(url)
   }
 }
+
+/**
+ * A badge or logo sent by another site, made small and kept inside the project
+ * (so it renders on the device and the server and survives a save). Falls back
+ * to the address as given if it can't be fetched (e.g. a site without CORS).
+ */
+export async function shrinkImageUrl(url: string, maxSize = 400): Promise<string> {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return url
+    const blob = await res.blob()
+    if (!blob.type.startsWith("image/")) return url
+    return await imageFileToDataUrl(new File([blob], "image", { type: blob.type }), maxSize)
+  } catch {
+    return url
+  }
+}

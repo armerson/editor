@@ -13,6 +13,8 @@ import { ClubProfilePanel } from "./components/ClubProfilePanel"
 import { useClubProfiles } from "./hooks/useClubProfiles"
 import { CardPreview, ScoreboardPreview } from "./components/ReelOverlays"
 import { LineupsPanel, StatsPanel } from "./components/MatchCardsPanels"
+import { describePatch, parseHighlightsContext, type HighlightsPatch } from "./lib/highlightsContext"
+import { askSitePermission } from "./lib/sitePermission"
 import { CardBackgroundPanel } from "./components/CardBackgroundPanel"
 import { projectJsonToHighlightReelData } from "../../Renderer/src/data/projectAdapter"
 import { cardFrames } from "../../Renderer/src/components/CardSlots"
@@ -44,7 +46,7 @@ import { StorageTidy } from "./components/StorageTidy"
 import { ExploreTools } from "./components/ExploreTools"
 import { PromoCard } from "./components/PromoCard"
 import { promotionFor } from "./lib/promotions"
-import { imageFileToDataUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
+import { imageFileToDataUrl, shrinkImageUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 
 // Storage keys are unchanged from QuickCut 1 so saved projects still load.
@@ -161,6 +163,38 @@ export default function App({ active = true }: { active?: boolean }) {
   const fileName = safeFileName(projectTitle)
 
   // ── Small helpers ───────────────────────────────────────────────────────────
+  // A club website (or another app that opened QuickCut) can send this
+  // match's teams, badges, line-ups, sponsors and colour. The coach is asked
+  // once per site. Format: lib/highlightsContext.ts, docs/INTEGRATIONS.md.
+  const receiveContextRef = useRef<(patch: HighlightsPatch, origin: string) => void>(() => {})
+  receiveContextRef.current = (patch, origin) => {
+    void (async () => {
+      const shrink = async (url: string | undefined) => (url ? await shrinkImageUrl(url) : url)
+      const homeBadgeUrl = await shrink(patch.intro.homeBadgeUrl)
+      const awayBadgeUrl = await shrink(patch.intro.awayBadgeUrl)
+      const sponsors = patch.sponsorLogoUrls ? await Promise.all(patch.sponsorLogoUrls.map((u) => shrinkImageUrl(u))) : undefined
+      setIntro((prev) => ({ ...prev, ...patch.intro, ...(homeBadgeUrl ? { homeBadgeUrl } : {}), ...(awayBadgeUrl ? { awayBadgeUrl } : {}) }))
+      setScoreboard((prev) => ({ ...prev, ...patch.scoreboard }))
+      if (patch.lineups) setLineups((prev) => ({ ...prev, ...patch.lineups }))
+      if (sponsors) setOutro((prev) => ({ ...prev, sponsorLogoUrls: sponsors }))
+      setStep("match")
+      toast(`Added ${describePatch(patch)} from ${new URL(origin).host}`)
+    })()
+  }
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      const m = ev.data as { type?: string; payload?: unknown }
+      if (!m || m.type !== "quickcut:highlights-context" || ev.origin === window.location.origin) return
+      const patch = parseHighlightsContext(m.payload)
+      if (!patch) return
+      if (!askSitePermission(ev.origin, "add", "add match details (teams, badges, line-ups, sponsors) to your highlights")) return
+      receiveContextRef.current(patch, ev.origin)
+    }
+    window.addEventListener("message", onMessage)
+    window.opener?.postMessage({ type: "quickcut:ready", version: 1, workspace: "highlights" }, "*")
+    return () => window.removeEventListener("message", onMessage)
+  }, [])
+
   const toast = (msg: string) => {
     setToastText(msg)
     window.setTimeout(() => setToastText((t) => (t === msg ? null : t)), TOAST_MS)
