@@ -21,9 +21,6 @@ const TOOLS: { id: Tool; label: string; icon: string; hint: string }[] = [
   { id: "number", label: "Number", icon: "#", hint: "Tap a player to number them" },
 ]
 
-/** How far above a fingertip the ring sits when tracing by touch (screen px). */
-const TOUCH_OFFSET_PX = 70
-
 type SurfaceProps = {
   sourceId: string
   time: number
@@ -54,21 +51,25 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
   }
 
   const [fingerDown, setFingerDown] = useState(false)
-  // Tracing by touch: the ring sits above the finger, so the finger (below the
-  // player) never hides them. Mouse and pen trace exactly under the pointer.
+  // Tracing works like a trackpad: put the finger down anywhere (below or
+  // beside the player, so it never hides them) and the ring doesn't jump; it
+  // moves as the finger moves, keeping the gap it started with.
   const [touchMark, setTouchMark] = useState<{ finger: Point; ring: Point } | null>(null)
+  const grab = useRef<Point | null>(null)
   const traced = (e: ReactPointerEvent): Point => {
     const p = at(e)
-    if (e.pointerType !== "touch") { setTouchMark(null); return p }
-    const r = box.current!.getBoundingClientRect()
-    const ring = { x: p.x, y: Math.max(0, p.y - TOUCH_OFFSET_PX / r.height) }
-    setTouchMark({ finger: p, ring })
+    if (!grab.current) {
+      const ring = visible.find((d) => d.id === selectedId)?.points[0] ?? p
+      grab.current = { x: ring.x - p.x, y: ring.y - p.y }
+    }
+    const ring = { x: Math.min(1, Math.max(0, p.x + grab.current.x)), y: Math.min(1, Math.max(0, p.y + grab.current.y)) }
+    setTouchMark(Math.hypot(grab.current.x, grab.current.y) > 0.02 ? { finger: p, ring } : null)
     return ring
   }
   const down = (e: ReactPointerEvent) => {
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
-    if (tracing) { setFingerDown(true); onTrace?.("down", traced(e)); return }
+    if (tracing) { grab.current = null; setFingerDown(true); onTrace?.("down", traced(e)); return }
     const p = at(e)
     if (tool === "select") {
       const sel = visible.find((d) => d.id === selectedId)
@@ -106,7 +107,7 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
   }
 
   const up = (e: ReactPointerEvent) => {
-    if (tracing) { setFingerDown(false); setTouchMark(null); onTrace?.("up", at(e)); return }
+    if (tracing) { setFingerDown(false); setTouchMark(null); grab.current = null; onTrace?.("up", at(e)); return }
     if (drag.current) {
       const cur = visible.find((d) => d.id === drag.current!.original.id)
       if (cur) onChange(cur, true)
@@ -137,7 +138,7 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
       {draft && <DrawingLayer drawings={[draft]} />}
       {tracing && !fingerDown && (
         <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit max-w-[90%] rounded-full bg-black/70 px-3 py-1.5 text-center text-xs font-semibold text-white">
-          ✍️ Hold your finger just below the player (the ring sits above your finger) · lift to pause
+          ✍️ Put your finger down near the player (below or beside, not on them) and move as they move · lift to pause
         </div>
       )}
       {tracing && touchMark && (
@@ -240,7 +241,7 @@ export function DrawToolbar(p: ToolbarProps) {
                   <button type="button" onClick={p.onTraceToggle} className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400">✍️ Trace the player</button>
                   <button type="button" onClick={p.onFollow} className={chip}>🎯 Step by step</button>
                   <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className={`${chip} text-neutral-400`}>🤖 Try automatic</button>
-                  <span className="w-full text-neutral-500">Trace: the clip plays slowly while you keep your finger just below the player; the ring follows, sitting above your finger so you can still see them.</span>
+                  <span className="w-full text-neutral-500">Trace: the clip plays slowly while your finger is down. Touch anywhere near the player (not on them): the ring moves as your finger moves, like a trackpad.</span>
                 </div>
               ) : (
                 <>

@@ -230,9 +230,11 @@ The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `cli
   select a ring, tap "✍️ Trace the player", hold a finger on the player;
   the clip plays at ½× (or ¼×) while the finger is down and the ring
   records a position about every 0.1 s; lifting pauses. "Step by step" and
-  "Try automatic" remain as alternatives. On touch screens the ring sits
-  70 px above the fingertip (a dashed line shows the link), so the finger
-  goes just below the player and never hides them; a mouse traces exactly.
+  "Try automatic" remain as alternatives. Tracing is trackpad-style: the
+  finger goes down anywhere near the player (below or beside, never on
+  them), the ring doesn't jump, and it moves as the finger moves, keeping
+  the starting gap (a dashed line shows it). While tracing, the ring is
+  drawn as a thin see-through outline so the player stays visible.
   To fix a slip, go back a little and trace that bit again: while the
   finger is down, older positions it passes are replaced (`traceKeyAt`).
 - **Link** (⟷): drag from one marked player (ring, spotlight or number) to

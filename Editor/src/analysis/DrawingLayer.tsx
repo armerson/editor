@@ -30,7 +30,7 @@ function NameTag({ x, y, text, color }: { x: number; y: number; text: string; co
 }
 const shadow = "drop-shadow(0 2px 3px rgba(0,0,0,0.6))"
 
-export function Shape({ d, time = 0 }: { d: Drawing; time?: number }) {
+export function Shape({ d, time = 0, ghost = false }: { d: Drawing; time?: number; ghost?: boolean }) {
   const c = d.color
   const pts = d.points.map(P)
   switch (d.kind) {
@@ -76,13 +76,21 @@ export function Shape({ d, time = 0 }: { d: Drawing; time?: number }) {
       const { x, y } = pts[0]
       const fill = `ring-fill-${d.id}`, glow = `ring-glow-${d.id}`
       const spin = (time * 40) % 1000
+      // While tracing: just a thin see-through outline and a centre dot, so the
+      // player stays visible through it.
+      if (ghost) return (
+        <g opacity={0.75}>
+          <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="none" stroke={c} strokeWidth={3} strokeDasharray="12 8" />
+          <circle cx={x} cy={y} r={5} fill={c} />
+        </g>
+      )
       return (
         <g>
           {d.label && <NameTag x={x} y={y + ry * 1.22 + 14} text={d.label} color={c} />}
           <defs>
             <radialGradient id={fill} cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={c} stopOpacity={0.55} />
-              <stop offset="70%" stopColor={c} stopOpacity={0.18} />
+              <stop offset="0%" stopColor={c} stopOpacity={0.4} />
+              <stop offset="70%" stopColor={c} stopOpacity={0.12} />
               <stop offset="100%" stopColor={c} stopOpacity={0} />
             </radialGradient>
             <filter id={glow} x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation={Math.max(3, rx * 0.12)} /></filter>
@@ -161,10 +169,10 @@ export function Shape({ d, time = 0 }: { d: Drawing; time?: number }) {
   }
 }
 
-type Props = { drawings: Drawing[]; selectedId?: string | null; className?: string; /** Video time (seconds), for animated details like the turning ring. */ time?: number }
+type Props = { drawings: Drawing[]; selectedId?: string | null; className?: string; /** Video time (seconds), for animated details like the turning ring. */ time?: number; /** A drawing shown as a light outline (the one being traced). */ ghostId?: string | null }
 
 /** All drawings for a moment, filling the box it's placed in. */
-export function DrawingLayer({ drawings, selectedId, className = "", time = 0 }: Props) {
+export function DrawingLayer({ drawings, selectedId, className = "", time = 0, ghostId = null }: Props) {
   // Spotlights first so other drawings sit on top of the dimming, then links
   // so the player rings sit on top of the lines joining them.
   const layer = (d: Drawing) => (d.kind === "spotlight" ? 0 : d.kind === "link" ? 1 : 2)
@@ -172,8 +180,8 @@ export function DrawingLayer({ drawings, selectedId, className = "", time = 0 }:
   const sel = drawings.find((d) => d.id === selectedId)
   return (
     <svg viewBox={`0 0 ${FRAME_W} ${FRAME_H}`} preserveAspectRatio="none" className={`pointer-events-none absolute inset-0 h-full w-full ${className}`} aria-hidden data-drawing-layer>
-      {ordered.map((d) => <Shape key={d.id} d={d} time={time} />)}
-      {sel && (() => {
+      {ordered.map((d) => <Shape key={d.id} d={d} time={time} ghost={d.id === ghostId} />)}
+      {sel && sel.id !== ghostId && (() => {
         const xs = sel.points.map((p) => p.x * FRAME_W), ys = sel.points.map((p) => p.y * FRAME_H)
         const r = sel.kind === "circle" || sel.kind === "spotlight" ? Math.hypot(xs[1] - xs[0], ys[1] - ys[0]) : 0
         const x0 = Math.min(...xs) - 20 - r, y0 = Math.min(...ys) - 20 - (sel.kind === "spotlight" ? r * 1.15 : r * 0.42) - (sel.kind === "text" ? 30 : 0)

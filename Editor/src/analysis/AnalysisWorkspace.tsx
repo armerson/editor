@@ -377,7 +377,7 @@ export function AnalysisWorkspace({ active }: Props) {
     if (!selectedDrawing) return
     setPast((h) => [...h.slice(-49), project.drawings]); setFuture([])
     setTool("select"); setTracing(true); player.current?.pause()
-    say("Hold your finger just below the player; the clip plays slowly while you do. Slipped? Go back a little and trace that bit again.")
+    say("Touch near the player (not on them) and move as they move; the clip plays slowly while you do. Slipped? Go back a little and trace that bit again.")
   }
   /**
    * Moves the traced drawing so its centre is under the finger at `t`. While
@@ -564,7 +564,7 @@ export function AnalysisWorkspace({ active }: Props) {
             ...project.slowMos.filter((m) => m.sourceId === activeSourceId).map((m) => ({ id: `slow:${m.id}`, time: m.start, color: "#67e8f9", label: `Slow motion at ${formatClock(m.start)}` })),
             ...(drawOpen && selectedDrawing?.keys ? selectedDrawing.keys.map((k, i) => ({ id: `key:${i}`, time: k.t, color: "#ffffff", label: `Position ${i + 1} at ${formatClock(k.t, true)}` })) : [])]}
           overlay={<>
-            <DrawingLayer drawings={shown} selectedId={drawOpen ? drawSelected : null} time={time} />
+            <DrawingLayer drawings={shown} selectedId={drawOpen ? drawSelected : null} time={time} ghostId={tracing ? drawSelected : null} />
             {drawOpen && activeSourceId && (
               <DrawSurface sourceId={activeSourceId} time={time} tool={tool} color={color} visible={shown} selectedId={drawSelected}
                 onSelect={setDrawSelected} onAdd={(d) => {
