@@ -20,6 +20,9 @@ const TOOLS: { id: Tool; label: string; icon: string; hint: string }[] = [
   { id: "number", label: "Number", icon: "#", hint: "Tap a player to number them" },
 ]
 
+/** How far above a fingertip the ring sits when tracing by touch (screen px). */
+const TOUCH_OFFSET_PX = 70
+
 type SurfaceProps = {
   sourceId: string
   time: number
@@ -48,11 +51,22 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
   }
 
   const [fingerDown, setFingerDown] = useState(false)
+  // Tracing by touch: the ring sits above the finger, so the finger (below the
+  // player) never hides them. Mouse and pen trace exactly under the pointer.
+  const [touchMark, setTouchMark] = useState<{ finger: Point; ring: Point } | null>(null)
+  const traced = (e: ReactPointerEvent): Point => {
+    const p = at(e)
+    if (e.pointerType !== "touch") { setTouchMark(null); return p }
+    const r = box.current!.getBoundingClientRect()
+    const ring = { x: p.x, y: Math.max(0, p.y - TOUCH_OFFSET_PX / r.height) }
+    setTouchMark({ finger: p, ring })
+    return ring
+  }
   const down = (e: ReactPointerEvent) => {
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
+    if (tracing) { setFingerDown(true); onTrace?.("down", traced(e)); return }
     const p = at(e)
-    if (tracing) { setFingerDown(true); onTrace?.("down", p); return }
     if (tool === "select") {
       const sel = visible.find((d) => d.id === selectedId)
       // Bend handle of a selected curve.
@@ -72,8 +86,8 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
   }
 
   const move = (e: ReactPointerEvent) => {
+    if (tracing) { if (fingerDown) onTrace?.("move", traced(e)); return }
     const p = at(e)
-    if (tracing) { if (fingerDown) onTrace?.("move", p); return }
     if (drag.current) {
       const { start, original, handle } = drag.current
       if (handle) onChange({ ...original, points: [original.points[0], original.points[1], p] }, false)
@@ -88,7 +102,7 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
   }
 
   const up = (e: ReactPointerEvent) => {
-    if (tracing) { setFingerDown(false); onTrace?.("up", at(e)); return }
+    if (tracing) { setFingerDown(false); setTouchMark(null); onTrace?.("up", at(e)); return }
     if (drag.current) {
       const cur = visible.find((d) => d.id === drag.current!.original.id)
       if (cur) onChange(cur, true)
@@ -110,9 +124,15 @@ export function DrawSurface({ sourceId, time, tool, color, visible, selectedId, 
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {draft && <DrawingLayer drawings={[draft]} />}
       {tracing && !fingerDown && (
-        <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-full bg-black/70 px-3 py-1.5 text-xs font-semibold text-white">
-          ✍️ Hold your finger on the player · lift to pause
+        <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit max-w-[90%] rounded-full bg-black/70 px-3 py-1.5 text-center text-xs font-semibold text-white">
+          ✍️ Hold your finger just below the player (the ring sits above your finger) · lift to pause
         </div>
+      )}
+      {tracing && touchMark && (
+        <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+          <line x1={`${touchMark.finger.x * 100}%`} y1={`${touchMark.finger.y * 100}%`} x2={`${touchMark.ring.x * 100}%`} y2={`${touchMark.ring.y * 100}%`} stroke="white" strokeOpacity={0.7} strokeWidth={2} strokeDasharray="4 4" />
+          <circle cx={`${touchMark.finger.x * 100}%`} cy={`${touchMark.finger.y * 100}%`} r={7} fill="white" fillOpacity={0.5} />
+        </svg>
       )}
       {(() => {
         const sel = visible.find((d) => d.id === selectedId)
@@ -205,7 +225,7 @@ export function DrawToolbar(p: ToolbarProps) {
                   <button type="button" onClick={p.onTraceToggle} className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400">✍️ Trace the player</button>
                   <button type="button" onClick={p.onFollow} className={chip}>🎯 Step by step</button>
                   <button type="button" onClick={p.onAutoFollow} disabled={p.auto != null} className={`${chip} text-neutral-400`}>🤖 Try automatic</button>
-                  <span className="w-full text-neutral-500">Trace: the clip plays slowly while you keep your finger on the player; the ring follows your finger.</span>
+                  <span className="w-full text-neutral-500">Trace: the clip plays slowly while you keep your finger just below the player; the ring follows, sitting above your finger so you can still see them.</span>
                 </div>
               ) : (
                 <>
