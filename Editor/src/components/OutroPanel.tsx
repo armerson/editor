@@ -66,7 +66,7 @@ export function OutroPanel({ outro, setOutro, preview, computedScore, onPickSpon
         <MoreOptions>
           <div className="flex items-center justify-between"><span className="text-xs text-neutral-300">Outro card</span><Toggle on={outro.enabled} onChange={(enabled) => setOutro((v) => ({ ...v, enabled }))} label="Outro card" /></div>
           <Field label="Outro length (s)">
-            <NumberInput value={outro.durationSeconds} min={2} max={20} onChange={(v) => setOutro((p) => ({ ...p, durationSeconds: v }))} />
+            <NumberInput value={outro.durationSeconds} min={2} max={20} step={1} onChange={(v) => setOutro((p) => ({ ...p, durationSeconds: v }))} />
           </Field>
         </MoreOptions>
         <div className="overflow-hidden rounded-lg border border-neutral-700">

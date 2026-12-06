@@ -1,6 +1,7 @@
 // Small shared form pieces for the editor's side panels.
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { inputClass } from "./uiClasses"
+import { commitNumber, stepNumber } from "../lib/numberField"
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -36,13 +37,35 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 }
 
 /** Number box that ignores non-numbers and clamps to [min, max]. */
-export function NumberInput({ value, min, max, step = 0.5, onChange, className = inputClass }: { value: number; min: number; max?: number; step?: number; onChange: (v: number) => void; className?: string }) {
+/**
+ * A number box that keeps what's typed until you finish (leave the box or
+ * press Enter), then keeps it within min–max. Applying every keystroke made
+ * the box snap back when cleared and cap half-typed numbers, so on phones it
+ * wouldn't take the number typed. − and + buttons step it, easier on a phone.
+ */
+export function NumberInput({ value, min, max, step = 0.5, onChange, className = inputClass, buttons = true }: { value: number; min: number; max?: number; step?: number; onChange: (v: number) => void; className?: string; buttons?: boolean }) {
+  const [text, setText] = useState<string | null>(null)
+  const commit = () => {
+    if (text === null) return
+    const v = commitNumber(text, value, min, max)
+    setText(null)
+    if (v !== value) onChange(v)
+  }
+  const input = (
+    <input type="text" inputMode="decimal" value={text ?? String(value)} className={className}
+      onFocus={(e) => { setText(String(value)); e.currentTarget.select() }}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur() }} />
+  )
+  if (!buttons) return input
+  const btn = "shrink-0 rounded-md border border-neutral-700 bg-neutral-800 px-2.5 text-sm font-bold text-neutral-200 hover:bg-neutral-700 disabled:opacity-40"
   return (
-    <input type="number" min={min} max={max} step={step} value={value} className={className}
-      onChange={(e) => {
-        const v = parseFloat(e.target.value)
-        if (Number.isFinite(v)) onChange(Math.max(min, max != null ? Math.min(max, v) : v))
-      }} />
+    <div className="flex items-stretch gap-1">
+      <button type="button" aria-label="Less" className={btn} disabled={value <= min} onClick={() => onChange(stepNumber(value, -step, min, max))}>−</button>
+      <div className="min-w-0 flex-1">{input}</div>
+      <button type="button" aria-label="More" className={btn} disabled={max != null && value >= max} onClick={() => onChange(stepNumber(value, step, min, max))}>+</button>
+    </div>
   )
 }
 

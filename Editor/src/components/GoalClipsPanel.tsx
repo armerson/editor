@@ -73,8 +73,8 @@ export function GoalClipsPanel({ settings, setSettings, goals, clips, scoreboard
       <MoreOptions label="Goal clip settings">
       <div className="flex flex-col gap-2 text-xs text-neutral-400">
         <span className="flex items-center gap-1.5">
-          Keep <NumberInput value={settings.goalBefore} min={1} max={30} step={1} className={small} onChange={(goalBefore) => setSettings({ goalBefore })} />s before
-          and <NumberInput value={settings.goalAfter} min={0} max={30} step={1} className={small} onChange={(goalAfter) => setSettings({ goalAfter })} />s after each goal
+          Keep <NumberInput value={settings.goalBefore} min={1} max={30} step={1} className={small} buttons={false} onChange={(goalBefore) => setSettings({ goalBefore })} />s before
+          and <NumberInput value={settings.goalAfter} min={0} max={30} step={1} className={small} buttons={false} onChange={(goalAfter) => setSettings({ goalAfter })} />s after each goal
         </span>
         <label className="flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" checked={settings.autoTrim} onChange={(e) => setSettings({ autoTrim: e.target.checked })} className="h-3.5 w-3.5 accent-yellow-500" /> Trim when I mark a goal

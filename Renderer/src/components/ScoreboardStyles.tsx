@@ -6,7 +6,7 @@ import React from 'react';
 import { ScorerLine } from './ScorerLabel';
 import { BadgeImage } from './BadgeImage';
 import { readableAccent } from '../lib/cardColours';
-import { AbsoluteFill, Img, useVideoConfig } from 'remotion';
+import { AbsoluteFill, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';

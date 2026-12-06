@@ -52,7 +52,7 @@ export function MatchPanel({ intro, setIntro, introEnabled, setIntroEnabled, sco
         <MoreOptions>
           <div className="flex items-center justify-between"><span className="text-xs text-neutral-300">Intro card</span><Toggle on={introEnabled} onChange={setIntroEnabled} label="Intro card" /></div>
           <Field label="Age group"><input type="text" value={intro.ageGroup} onChange={(e) => setText("ageGroup", e.target.value)} placeholder="U12" className={inputClass} /></Field>
-          <Field label="Intro length (s)"><NumberInput value={intro.durationSeconds} min={1} max={10} onChange={(v) => setIntro((p) => ({ ...p, durationSeconds: v }))} /></Field>
+          <Field label="Intro length (s)"><NumberInput value={intro.durationSeconds} min={1} max={10} step={1} onChange={(v) => setIntro((p) => ({ ...p, durationSeconds: v }))} /></Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Scoreboard home name"><input type="text" value={scoreboard.homeTeamName} placeholder="Home" className={inputClass} onChange={(e) => setScoreboard((s) => ({ ...s, homeTeamName: e.target.value }))} /></Field>
             <Field label="Scoreboard away name"><input type="text" value={scoreboard.awayTeamName} placeholder="Away" className={inputClass} onChange={(e) => setScoreboard((s) => ({ ...s, awayTeamName: e.target.value }))} /></Field>
