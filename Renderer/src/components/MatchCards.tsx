@@ -99,8 +99,8 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   const subsH = hasSubs ? px(wide ? 140 : 220) : 0;
   const listSpace = height - pad.y * 2 - px(36 + 17 + 28) - headerH - px(18) - subsH;
   const rowH = Math.max(px(30), Math.min(px(84), Math.floor(listSpace / rows)));
-  // Names are "A. Surname"; about 13 characters' width must fit the column.
-  const font = Math.min(Math.round(rowH * 0.5), Math.round(colW / 13));
+  // Names are "A. SURNAME" in capitals; about 15 characters' width must fit the column.
+  const font = Math.min(Math.round(rowH * 0.5), Math.round(colW / 15));
   // About a fifth bigger than before, so the subs read on a phone.
   const subsFont = Math.max(px(26), Math.round(font * 0.86));
 
@@ -123,11 +123,11 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
         ) : squad.starters.map((p, i) => (
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: Math.round(font * 0.6), height: rowH, borderBottom: '1px solid rgba(255,255,255,0.07)', ...fadeUp(delay + 4 + i) }}>
             <span style={{ width: Math.round(font * 1.6), textAlign: 'right', fontSize: font, fontWeight: 800, color: side === 'home' ? accent : 'rgba(255,255,255,0.7)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{p.number ?? ''}</span>
-            <span style={{ ...ellipsis, fontSize: font, fontWeight: 600 }}>{sheetName(p.name)}</span>
+            <span style={{ ...ellipsis, fontSize: font, fontWeight: 700, textTransform: 'uppercase', letterSpacing: Math.round(font * 0.02) }}>{sheetName(p.name)}</span>
           </div>
         ))}
         {squad.subs.length > 0 && (
-          <div style={{ marginTop: px(16), fontSize: subsFont, lineHeight: 1.4, color: 'rgba(255,255,255,0.7)', display: '-webkit-box', WebkitLineClamp: subsLines, WebkitBoxOrient: 'vertical', overflow: 'hidden', ...fadeUp(delay + 18) }}>
+          <div style={{ marginTop: px(16), fontSize: subsFont, lineHeight: 1.4, color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', display: '-webkit-box', WebkitLineClamp: subsLines, WebkitBoxOrient: 'vertical', overflow: 'hidden', ...fadeUp(delay + 18) }}>
             <b style={{ color: '#fff', letterSpacing: px(1) }}>SUBS </b>
             {squad.subs.map((p, i) => (
               // Lines break between subs, never inside one.
