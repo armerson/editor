@@ -10,11 +10,13 @@ export type EditorSettings = {
   replayByDefault: boolean
   /** Replays in slow motion (otherwise normal speed). Saved with the project too. */
   replaySlowMotion: boolean
+  /** How much of the clip each goal replay shows. */
+  replayLength: "short" | "normal" | "long"
   /** "Made with QuickCut" on the outro card. On unless the club turns it off. */
   credit: boolean
 }
 
-export const DEFAULT_SETTINGS: EditorSettings = { goalBefore: 6, goalAfter: 3, autoTrim: true, replayByDefault: true, replaySlowMotion: true, credit: true }
+export const DEFAULT_SETTINGS: EditorSettings = { goalBefore: 6, goalAfter: 3, autoTrim: true, replayByDefault: true, replaySlowMotion: true, replayLength: "normal", credit: true }
 
 const KEY = "quickcut-editor-settings"
 

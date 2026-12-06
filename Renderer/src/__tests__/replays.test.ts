@@ -55,4 +55,19 @@ describe('withReplays', () => {
     expect((out[0] as { zoom?: unknown }).zoom).toBeUndefined();
     expect((out[1] as { zoom?: unknown }).zoom).toEqual(replayZoom);
   });
+
+  it('replay length: short shows less of the clip, long more', async () => {
+    const { replaySeconds } = await import('../lib/replays');
+    const clip = [{ id: 'a', trimStart: 0, trimEnd: 20 }];
+    const goal = [{ id: 'g', clipId: 'a', timeInClip: 10, replay: true }];
+    const short = withReplays(clip, goal, { length: 'short' })[1]!;
+    const long = withReplays(clip, goal, { length: 'long' })[1]!;
+    const normal = withReplays(clip, goal, {})[1]!;
+    expect([short.trimStart, short.trimEnd]).toEqual([8.5, 11]);
+    expect([normal.trimStart, normal.trimEnd]).toEqual([7, 11.5]);
+    expect([long.trimStart, long.trimEnd]).toEqual([5, 12]);
+    expect(replaySeconds({ length: 'short' })).toBe(5);
+    expect(replaySeconds({})).toBe(9);
+    expect(replaySeconds({ length: 'short', slowMotion: false })).toBe(2.5);
+  });
 });

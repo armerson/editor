@@ -75,3 +75,15 @@ describe('card helpers', () => {
     expect(subs.map((p) => p.name)).toEqual(['P12', 'P13', 'P14']);
   });
 });
+
+describe('stat bars', () => {
+  it('make the leader full length and the other in proportion', async () => {
+    const { statBarLengths } = await import('../components/MatchCards');
+    const b = statBarLengths(8, 11);
+    expect(b.away).toBe(1);
+    expect(b.home).toBeCloseTo(0.727, 3);
+    expect(statBarLengths(5, 5)).toEqual({ home: 1, away: 1 });
+    expect(statBarLengths(0, 0)).toEqual({ home: 0, away: 0 });
+    expect(statBarLengths(3, 0)).toEqual({ home: 1, away: 0 });
+  });
+});

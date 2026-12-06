@@ -159,6 +159,13 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   );
 };
 
+/** Bar lengths (0–1) for a stat: the larger value is full length, the other in proportion. */
+export function statBarLengths(home: number, away: number): { home: number; away: number } {
+  const max = Math.max(home, away);
+  if (!(max > 0)) return { home: 0, away: 0 };
+  return { home: Math.max(0, home) / max, away: Math.max(0, away) / max };
+}
+
 /** "54%", "12", "4.6 km": whole numbers stay whole, others get one decimal. */
 export function formatStat(value: number, unit = ''): string {
   const n = Number.isInteger(value) ? String(value) : value.toFixed(1);
@@ -177,8 +184,9 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
   const font = Math.round(Math.min(rowH * 0.42, px(38)));
 
   const row = (r: MatchStatRow, i: number) => {
-    const total = r.home + r.away;
-    const share = total > 0 ? r.home / total : 0.5;
+    // Bars are relative to the larger value (TV style): the leader's bar is
+    // full length, so 8 v 11 reads as 73% v 100%, not a near-equal 42% v 58%.
+    const { home: homeBar, away: awayBar } = statBarLengths(r.home, r.away);
     const grow = interpolate(frame, [14 + i * 3, 30 + i * 3], [0, 1], clamp);
     const homeLeads = r.home > r.away;
     const awayLeads = r.away > r.home;
@@ -191,10 +199,10 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
         </div>
         <div style={{ display: 'flex', gap: px(6), height: px(10), marginTop: px(8) }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end', background: 'rgba(255,255,255,0.07)', borderRadius: px(6), overflow: 'hidden' }}>
-            <div style={{ width: `${share * 100 * grow}%`, background: accent, borderRadius: px(6) }} />
+            <div style={{ width: `${homeBar * 100 * grow}%`, background: accent, opacity: awayLeads ? 0.6 : 1, borderRadius: px(6) }} />
           </div>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-start', background: 'rgba(255,255,255,0.07)', borderRadius: px(6), overflow: 'hidden' }}>
-            <div style={{ width: `${(1 - share) * 100 * grow}%`, background: background?.style === 'colour' ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.75)', borderRadius: px(6) }} />
+            <div style={{ width: `${awayBar * 100 * grow}%`, background: background?.style === 'colour' ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.75)', opacity: homeLeads ? 0.6 : 1, borderRadius: px(6) }} />
           </div>
         </div>
       </div>

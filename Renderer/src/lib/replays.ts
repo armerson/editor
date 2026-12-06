@@ -11,6 +11,15 @@ import type { ClipZoom } from '../types/reel';
 
 export const REPLAY_BEFORE_SECONDS = 3;
 export const REPLAY_AFTER_SECONDS = 1.5;
+
+export type ReplayLength = 'short' | 'normal' | 'long';
+/** Seconds of the clip shown before and after the goal, by replay length. */
+export const REPLAY_WINDOWS: Record<ReplayLength, { before: number; after: number }> = {
+  short: { before: 1.5, after: 1 },
+  normal: { before: REPLAY_BEFORE_SECONDS, after: REPLAY_AFTER_SECONDS },
+  long: { before: 5, after: 2 },
+};
+export const isReplayLength = (v: unknown): v is ReplayLength => v === 'short' || v === 'normal' || v === 'long';
 export const SLOW_MOTION_RATE = 0.5;
 /** Replays shorter than this (goal right at a trim edge) are skipped. */
 const MIN_REPLAY_SECONDS = 0.5;
@@ -37,7 +46,13 @@ export type ReplaySegment = {
   playbackRate: number;
 };
 
-export type ReplaySettings = { slowMotion?: boolean };
+export type ReplaySettings = { slowMotion?: boolean; length?: ReplayLength };
+
+/** How long one replay plays in the reel, in seconds (when the goal isn't near a trim edge). */
+export function replaySeconds(settings: ReplaySettings | undefined): number {
+  const w = REPLAY_WINDOWS[settings?.length ?? 'normal'];
+  return (w.before + w.after) / replayRate(settings);
+}
 
 export function replayRate(settings: ReplaySettings | undefined): number {
   return settings?.slowMotion === false ? 1 : SLOW_MOTION_RATE;
@@ -59,6 +74,7 @@ export function withReplays<C extends ReplayableClip>(
   const replayGoals = (goals ?? []).filter((g) => g.replay);
   if (replayGoals.length === 0) return clips;
   const rate = replayRate(settings);
+  const window = REPLAY_WINDOWS[settings?.length ?? 'normal'];
   const out: Array<C & Partial<ReplaySegment>> = [];
   for (const clip of clips) {
     out.push(clip);
@@ -69,8 +85,8 @@ export function withReplays<C extends ReplayableClip>(
       .filter((g) => g.clipId === clip.id && g.timeInClip >= start && g.timeInClip <= end)
       .sort((a, b) => a.timeInClip - b.timeInClip);
     mine.forEach((g, i) => {
-      const from = Math.max(start, g.timeInClip - REPLAY_BEFORE_SECONDS);
-      const to = Math.min(end, g.timeInClip + REPLAY_AFTER_SECONDS);
+      const from = Math.max(start, g.timeInClip - window.before);
+      const to = Math.min(end, g.timeInClip + window.after);
       if (to - from < MIN_REPLAY_SECONDS) return;
       out.push({
         ...clip,

@@ -139,7 +139,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0 })
 
   // ── Derived ─────────────────────────────────────────────────────────────────
-  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, credit: settings.credit, lineups, stats, cardBackground }
+  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, replayLength: settings.replayLength, credit: settings.credit, lineups, stats, cardBackground }
   const deviceProject = buildDeviceProject(editorState)
   // What the renderer will draw (intro, line-ups, stats, outro, scoreboard), for the preview.
   const reelData = projectJsonToHighlightReelData(deviceProject, { videoBasePath: "/" })
@@ -149,8 +149,8 @@ export default function App({ active = true }: { active?: boolean }) {
   const effectiveIntroDuration = slots.intro / 30
   const effectiveOutroDuration = slots.outro / 30
   const playbackClips = useMemo(
-    () => withReplays(clips, goals, { slowMotion: settings.replaySlowMotion }) as PlaybackClip[],
-    [clips, goals, settings.replaySlowMotion],
+    () => withReplays(clips, goals, { slowMotion: settings.replaySlowMotion, length: settings.replayLength }) as PlaybackClip[],
+    [clips, goals, settings.replaySlowMotion, settings.replayLength],
   )
   const plan = useMemo(() => buildReelPlan(playbackClips, effectiveIntroDuration, effectiveOutroDuration), [playbackClips, effectiveIntroDuration, effectiveOutroDuration])
   const { introRoleClips, normalClips, outroRoleClips, order: reelPlaybackOrder, startTimes: reelClipStartTimes, totalDuration: totalReelDuration } = plan
@@ -248,7 +248,7 @@ export default function App({ active = true }: { active?: boolean }) {
     setLineups(lineupsFromProject(project.lineups))
     setStats(statsFromProject(project.stats))
     setCardBackground(cardBackgroundFromProject(project.cardBackground))
-    if (project.replay) setSettings({ replaySlowMotion: project.replay.slowMotion })
+    if (project.replay) setSettings({ replaySlowMotion: project.replay.slowMotion, replayLength: project.replay.length ?? "normal" })
     let track: MusicState["track"] = project.music.musicUrl ? { name: project.music.musicFileName || "Track", url: project.music.musicUrl } : null
     if (!track && project.music.musicFileName) {
       const file = await idbGet(MUSIC_IDB_KEY).catch(() => undefined)
@@ -329,7 +329,7 @@ export default function App({ active = true }: { active?: boolean }) {
     setAutoSaveStatus("pending")
     const tid = window.setTimeout(() => saveDraftRef.current(), 2000)
     return () => window.clearTimeout(tid)
-  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, lineups, stats, cardBackground, draftBanner])
+  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, settings.replayLength, lineups, stats, cardBackground, draftBanner])
   useEffect(() => {
     const onHide = () => saveDraftRef.current()
     window.addEventListener("pagehide", onHide)

@@ -24,7 +24,7 @@ import type {
   GoalEvent,
   GoalSide,
 } from "../types/reel"
-import { replayRate, withReplays } from "../lib/replays"
+import { replayRate, withReplays, isReplayLength, type ReplayLength } from "../lib/replays"
 import { SCOREBOARD_STYLES } from "../types/reel"
 
 /** A known scoreboard style, or undefined (classic) for anything else. */
@@ -130,7 +130,7 @@ export type ProjectJson = {
   lowerThird?: Record<string, unknown>
   goals?: unknown[]
   /** Goal replays: slow motion unless slowMotion is false. */
-  replay?: { slowMotion?: boolean }
+  replay?: { slowMotion?: boolean; length?: string }
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
   /** Line-ups card after the intro: { home: [{number, name}], away: [...], durationSeconds } */
@@ -374,7 +374,7 @@ export function projectJsonToHighlightReelData(
     : undefined
 
   const goals = parseGoals(project.goals)
-  const replay = { slowMotion: project.replay?.slowMotion !== false }
+  const replay = { slowMotion: project.replay?.slowMotion !== false, ...(isReplayLength(project.replay?.length) ? { length: project.replay!.length as ReplayLength } : {}) }
   const rate = replayRate(replay)
   // Replay segments get an explicit reel length (slow motion stretches them).
   const reelClips: ClipData[] = withReplays(clips, goals, replay).map((c) =>

@@ -102,6 +102,13 @@ describe("uploads and replays", () => {
     expect(cardBackgroundFromProject(undefined).style).toBe("dark")
   })
 
+  it("saves the replay length, and older projects load as normal", () => {
+    const short = buildProjectSnapshot(state({ replayLength: "short" }))
+    expect(short.replay).toEqual({ slowMotion: true, length: "short" })
+    expect(projectJsonToHighlightReelData(buildDeviceProject(state({ replayLength: "long" })) as never, { videoBasePath: "/" }).replay?.length).toBe("long")
+    expect(buildProjectSnapshot(state()).replay).toEqual({ slowMotion: true })
+  })
+
   it("saves the replay setting", () => {
     expect(buildProjectSnapshot(state({ replaySlowMotion: false })).replay).toEqual({ slowMotion: false })
   })

@@ -47,6 +47,7 @@ export type EditorState = {
   music: MusicState
   /** Goal replays in slow motion (true) or at normal speed. */
   replaySlowMotion: boolean
+  replayLength?: "short" | "normal" | "long"
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
   /** Line-ups card after the intro. */
@@ -139,7 +140,7 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
       ...(s.music.track?.url?.startsWith("http") ? { musicUrl: unwrapProxyUrl(s.music.track.url) } : {}),
     },
     transitions: s.clips.map(() => ({ type: "cut", durationSeconds: 0 })),
-    replay: { slowMotion: s.replaySlowMotion },
+    replay: { slowMotion: s.replaySlowMotion, ...(s.replayLength && s.replayLength !== "normal" ? { length: s.replayLength } : {}) },
     credit: s.credit ?? false,
     ...(s.lineups ? { lineups: lineupsForProject(s.lineups) } : {}),
     ...(s.stats ? { stats: statsForProject(s.stats) } : {}),

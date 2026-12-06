@@ -110,7 +110,7 @@ export const ProjectSchema = z.object({
   // Zod drops keys it doesn't list, so everything the renderer reads must be
   // here or a server render silently loses it. The renderer's projectAdapter
   // checks and limits the contents of these.
-  replay: z.object({ slowMotion: z.boolean().optional() }).optional(),
+  replay: z.object({ slowMotion: z.boolean().optional(), length: z.enum(["short", "normal", "long"]).optional() }).optional(),
   credit: z.boolean().optional(),
   /** Line-ups card (parseLineups in Renderer/src/data/projectAdapter.ts). */
   lineups: z.unknown().optional(),
