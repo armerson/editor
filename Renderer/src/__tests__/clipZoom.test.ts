@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cleanClipZoom, clipZoomCss, clipZoomScaleAt, clipZoomView, isClipZoomed } from '../lib/clipZoom';
+import { cleanClipZoom, clipZoomBox, clipZoomScaleAt, clipZoomView, isClipZoomed } from '../lib/clipZoom';
 
 describe('clip zoom', () => {
   it('treats a missing or 1× zoom as no zoom', () => {
     expect(isClipZoomed(undefined)).toBe(false);
     expect(isClipZoomed({ scale: 1, x: 0.5, y: 0.5 })).toBe(false);
-    expect(clipZoomCss({ scale: 1, x: 0.2, y: 0.2 })).toBeUndefined();
+    expect(clipZoomBox({ scale: 1, x: 0.2, y: 0.2 })).toBeUndefined();
     expect(cleanClipZoom({ scale: 1, x: 0.5, y: 0.5 })).toBeUndefined();
   });
 
@@ -18,8 +18,8 @@ describe('clip zoom', () => {
 
   it('holds the zoom for the whole clip by default', () => {
     const z = { scale: 2, x: 0.25, y: 0.75 };
-    expect(clipZoomCss(z, 0)).toEqual({ transformOrigin: '25% 75%', transform: 'scale(2)' });
-    expect(clipZoomCss(z, 1)).toEqual(clipZoomCss(z, 0));
+    expect(clipZoomBox(z, 0)).toEqual({ left: '-25%', top: '-75%', width: '200%', height: '200%' });
+    expect(clipZoomBox(z, 1)).toEqual(clipZoomBox(z, 0));
   });
 
   it('"push" eases in from the full picture to the chosen zoom', () => {
@@ -29,6 +29,20 @@ describe('clip zoom', () => {
     expect(clipZoomScaleAt(z, 1)).toBe(3);
     expect(clipZoomScaleAt(z, 0.25)).toBeLessThan(1.5);
     expect(clipZoomScaleAt(z, 7)).toBe(3);
+  });
+
+  it('the enlarged video keeps the chosen point still and always covers the frame', () => {
+    for (const [scale, x, y] of [[2.5, 0.2, 0.25], [3, 1, 0], [1.5, 0.5, 0.5]]) {
+      const b = clipZoomBox({ scale, x, y })!;
+      const n = (v: string) => parseFloat(v) / 100;
+      // The point (x, y) of the picture lands at (x, y) of the frame.
+      expect(n(b.left) + x * n(b.width)).toBeCloseTo(x);
+      expect(n(b.top) + y * n(b.height)).toBeCloseTo(y);
+      // No gaps: the video reaches past every edge.
+      expect(n(b.left)).toBeLessThanOrEqual(0);
+      expect(n(b.left) + n(b.width)).toBeGreaterThanOrEqual(1 - 1e-9);
+      expect(n(b.top) + n(b.height)).toBeGreaterThanOrEqual(1 - 1e-9);
+    }
   });
 
   it('the area in shot stays inside the frame', () => {

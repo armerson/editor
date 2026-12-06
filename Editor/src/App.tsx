@@ -48,7 +48,8 @@ import { PromoCard } from "./components/PromoCard"
 import { promotionFor } from "./lib/promotions"
 import { imageFileToDataUrl, shrinkImageUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
-import { cleanClipZoom, clipZoomCss } from "../../Renderer/src/lib/clipZoom"
+import { cleanClipZoom, clipZoomBox } from "../../Renderer/src/lib/clipZoom"
+import { cleanClipVolume, cleanMutedMoments, isMutedAt } from "../../Renderer/src/lib/clipAudio"
 
 // Storage keys are unchanged from QuickCut 1 so saved projects still load.
 const PROJECT_STORAGE_KEY = "ambassadors-fc-highlight-editor-project"
@@ -222,6 +223,9 @@ export default function App({ active = true }: { active?: boolean }) {
       role: (c.role ?? "normal") as ClipRole,
       muteAudio: c.muteAudio ?? false,
       zoom: cleanClipZoom(c.zoom),
+      replayZoom: cleanClipZoom(c.replayZoom),
+      volume: cleanClipVolume(c.volume),
+      mutedMoments: cleanMutedMoments(c.mutedMoments),
     })))
     // Old projects used clubBadgeUrl for the home badge.
     const rawIntro = project.intro as IntroData & { clubBadgeUrl?: string }
@@ -790,11 +794,69 @@ export default function App({ active = true }: { active?: boolean }) {
   // ── Layout ──────────────────────────────────────────────────────────────────
   const overlayHidden = isPlayingReel && (showIntroCard || showOutroCard)
   const videoVisible = !!selectedClip?.url && !overlayHidden
-  // Zoom shows while the reel plays; while editing the video has its controls,
-  // which zoom would push off-screen, so the clip settings show it instead.
-  const previewZoom = isPlayingReel && selectedClip
-    ? clipZoomCss(selectedClip.zoom, (videoCurrentTime - selectedClip.trimStart) / Math.max(0.01, selectedClip.trimEnd - selectedClip.trimStart))
-    : undefined
+  // Zoom shows while the reel plays (while editing, the video has its controls,
+  // which zoom would push off-screen, so the clip settings show it instead).
+  // Set straight on the playing video every frame from its own time: smooth,
+  // and a new clip starts at its own zoom instead of animating from the last.
+  // Play a clip from just before a muted moment, to check it.
+  const listenFrom = (clip: Clip, t: number) => {
+    const v = videoRef.current
+    if (isPlayingReel || !v || !selectedClip || selectedClip.id !== clip.id || selectedClip.replayOf) return
+    v.currentTime = Math.max(clip.trimStart, t - 1)
+    void v.play().catch(() => {})
+  }
+
+  // The playing clip's own sound: its volume, silenced in its muted moments.
+  // Set every frame from the video's own time, like the zoom below. (iPhones
+  // ignore volume on video, so there only the muting is heard in the preview;
+  // the finished video has both.)
+  const soundClipRef = useRef<PlaybackClip | null>(null)
+  soundClipRef.current = selectedClip
+  const clipAudioOnRef = useRef(music.clipAudioOn)
+  clipAudioOnRef.current = music.clipAudioOn
+  useEffect(() => {
+    let raf = 0
+    const tick = () => {
+      const v = videoRef.current
+      const c = soundClipRef.current
+      if (v && c && !v.paused && v.src === c.url && clipAudioOnRef.current && !c.muteAudio) {
+        const silent = isMutedAt(c.mutedMoments, v.currentTime)
+        if (v.muted !== silent) v.muted = silent
+        const level = c.volume ?? 1
+        if (Math.abs(v.volume - level) > 0.001) v.volume = level
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  const zoomClipRef = useRef<PlaybackClip | null>(null)
+  zoomClipRef.current = isPlayingReel ? selectedClip : null
+  useEffect(() => {
+    if (!isPlayingReel) return
+    const place = (v: HTMLVideoElement | null, box: ReturnType<typeof clipZoomBox>) => {
+      if (!v) return
+      v.style.left = box?.left ?? ""
+      v.style.top = box?.top ?? ""
+      v.style.width = box?.width ?? ""
+      v.style.height = box?.height ?? ""
+    }
+    const videos = [primaryRef.current, bufferRef.current]
+    let raf = 0
+    const tick = () => {
+      const c = zoomClipRef.current
+      for (const v of videos) {
+        place(v, v && v === videoRef.current && c && v.src === c.url ? clipZoomBox(c.zoom, (v.currentTime - c.trimStart) / Math.max(0.01, c.trimEnd - c.trimStart)) : undefined)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      for (const v of videos) place(v, undefined)
+    }
+  }, [isPlayingReel])
   const nextStep = (to: Step, label: string) => (
     <button type="button" onClick={() => { setStep(to); window.scrollTo({ top: 0, behavior: "smooth" }) }}
       className="mt-4 w-full rounded-lg border border-neutral-700 py-2.5 text-sm font-semibold text-neutral-200 hover:bg-neutral-800">{label} →</button>
@@ -872,7 +934,7 @@ export default function App({ active = true }: { active?: boolean }) {
                   controls={active && !!selectedClip?.url && !isPlayingReel}
                   muted={!active || !selectedClip || clipMuted(selectedClip)}
                   className="absolute inset-0 h-full w-full object-cover"
-                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear, transform 0.25s linear", ...(active && previewZoom ? previewZoom : {}) }}
+                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear" }}
                   onTimeUpdate={() => { if (activePrimaryRef.current === isPrimary) handleVideoTimeUpdate() }}
                   onError={(e) => {
                     if (activePrimaryRef.current !== isPrimary || !e.currentTarget.getAttribute("src")) return
@@ -951,7 +1013,10 @@ export default function App({ active = true }: { active?: boolean }) {
               {settingsClip ? (
                 <ClipSettingsPanel clip={settingsClip} goalCount={goals.filter((g) => g.clipId === settingsClip.id).length}
                   onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)}
-                  aspectClass={ASPECT_RATIO_CLASS[aspectRatio]} />
+                  aspectClass={ASPECT_RATIO_CLASS[aspectRatio]}
+                  currentTime={!isPlayingReel && selectedClip && !selectedClip.replayOf && selectedClip.id === settingsClip.id ? videoCurrentTime : null}
+                  onListen={(t) => listenFrom(settingsClip, t)}
+                  hasReplay={goals.some((g) => g.clipId === settingsClip.id && g.replay)} />
               ) : clips.length === 0 ? (
                 <p className="text-xs text-neutral-500">Tip: download short highlight clips from Veo rather than long sections. They're quicker to add and to make into a video.</p>
               ) : null}

@@ -30,6 +30,12 @@ describe("project schema", () => {
     expect(p.cardBackground).toEqual(base.cardBackground)
   })
 
+  it("keeps a clip's volume, muted moments and replay zoom", () => {
+    const extra = { volume: 0.3, mutedMoments: [{ start: 1, end: 2 }], replayZoom: { scale: 1.5, x: 0.5, y: 0.5 } }
+    expect(ProjectSchema.parse({ ...base, clips: [{ ...base.clips[0], ...extra }] }).clips[0]).toMatchObject(extra)
+    expect(ProjectSchema.safeParse({ ...base, clips: [{ ...base.clips[0], volume: 2 }] }).success).toBe(false)
+  })
+
   it("keeps a clip's zoom, and refuses an impossible one", () => {
     const zoom = { scale: 2, x: 0.3, y: 0.6, mode: "push" as const }
     const withZoom = { ...base, clips: [{ ...base.clips[0], zoom }] }

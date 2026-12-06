@@ -4,7 +4,7 @@
 // around an origin point, 0–1 across and down the picture as it is shown in
 // the reel. Scaling around a point inside the frame never shows anything
 // outside it, so no black edges. The editor preview and the render both use
-// clipZoomCss, so the video matches what the coach saw.
+// clipZoomBox, so the video matches what the coach saw.
 
 import type { ClipZoom } from '../types/reel';
 
@@ -40,10 +40,19 @@ export function clipZoomScaleAt(z: ClipZoom, progress: number): number {
   return 1 + (z.scale - 1) * easeInOut(clamp(progress, 0, 1));
 }
 
-/** CSS for the video at a point through the clip, or undefined when not zoomed. */
-export function clipZoomCss(z: ClipZoom | undefined | null, progress = 1): { transformOrigin: string; transform: string } | undefined {
+/**
+ * Where to put the video at a point through the clip, as percentages of the
+ * frame, or undefined when not zoomed. The video is made larger and shifted
+ * (inside a box that hides the overflow) rather than CSS-scaled: plain size
+ * and position draw the same in every browser and in the device renderer,
+ * where Safari mishandled the scaled version. Same picture as scaling
+ * around (x, y): the point (x, y) stays put.
+ */
+export function clipZoomBox(z: ClipZoom | undefined | null, progress = 1): { left: string; top: string; width: string; height: string } | undefined {
   if (!isClipZoomed(z)) return undefined;
-  return { transformOrigin: `${z.x * 100}% ${z.y * 100}%`, transform: `scale(${clipZoomScaleAt(z, progress)})` };
+  const s = clipZoomScaleAt(z, progress);
+  const pct = (v: number) => `${Math.round(v * 1e4) / 100}%`;
+  return { left: pct(-(s - 1) * z.x), top: pct(-(s - 1) * z.y), width: pct(s), height: pct(s) };
 }
 
 /** The part of the picture in shot (0–1 fractions), for the box drawn in the clip settings. */

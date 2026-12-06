@@ -2,7 +2,8 @@ import React from 'react';
 import { AbsoluteFill, OffthreadVideo, useCurrentFrame, interpolate } from 'remotion';
 import { Video as BrowserVideo } from '@remotion/media';
 import type { ClipData } from '../types/reel';
-import { clipZoomCss } from '../lib/clipZoom';
+import { clipZoomBox } from '../lib/clipZoom';
+import { clipVolumeAt } from '../lib/clipAudio';
 
 /** Number of frames for fade-in at clip start and fade-out at clip end. */
 const TRANSITION_FRAMES = 15; // 0.5 s at 30 fps
@@ -50,6 +51,8 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
   playbackRate = 1,
   replayOf,
   zoom,
+  volume,
+  mutedMoments,
 }) => {
   const frame = useCurrentFrame();
   const trimBeforeFrames = Math.round(trimStart * fps);
@@ -97,11 +100,21 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
 
   // A clip is muted if the per-clip flag is set OR the global clipAudioOn is false.
   const isMuted = !clipAudioOn || muteAudio;
+  // The clip's level and silenced moments. Remotion counts `f` from where the
+  // video starts in the reel, so the time in the clip's video is
+  // trimStart + f / fps × playbackRate.
+  const volumeProp = volume !== undefined || mutedMoments?.length
+    ? (f: number) => clipVolumeAt(volume, mutedMoments, trimStart + (f / fps) * playbackRate)
+    : undefined;
 
-  // Zoom wraps the video only; the REPLAY badge stays put.
-  const zoomCss = clipZoomCss(zoom, durationFrames > 1 ? frame / (durationFrames - 1) : 1);
+  // Zoom enlarges and shifts the video only; the REPLAY badge stays put.
+  const zoomBox = clipZoomBox(zoom, durationFrames > 1 ? frame / (durationFrames - 1) : 1);
   const zoomLayer = (video: React.ReactNode) =>
-    zoomCss ? <AbsoluteFill style={zoomCss}>{video}</AbsoluteFill> : video;
+    zoomBox ? (
+      <AbsoluteFill style={{ overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', ...zoomBox }}>{video}</div>
+      </AbsoluteFill>
+    ) : video;
 
   if (mediaMode === 'browser') {
     return (
@@ -113,6 +126,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
           objectFit="cover"
           style={{ width: '100%', height: '100%' }}
           muted={isMuted}
+          volume={volumeProp}
           playbackRate={playbackRate}
           // Phones can take a long time to open a large camera file.
           delayRenderTimeoutInMilliseconds={BROWSER_MEDIA_TIMEOUT_MS}
@@ -131,6 +145,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
         trimAfter={trimAfterFrames}
         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
         muted={isMuted}
+        volume={volumeProp}
         delayRenderTimeoutInMilliseconds={OFFTHREAD_VIDEO_TIMEOUT_MS}
         playbackRate={playbackRate}
       />)}

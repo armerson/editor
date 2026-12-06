@@ -7,6 +7,8 @@
  * Replays are muted and never add to the score.
  */
 
+import type { ClipZoom } from '../types/reel';
+
 export const REPLAY_BEFORE_SECONDS = 3;
 export const REPLAY_AFTER_SECONDS = 1.5;
 export const SLOW_MOTION_RATE = 0.5;
@@ -18,6 +20,8 @@ export type ReplayableClip = {
   trimStart?: number;
   trimEnd?: number;
   role?: string;
+  zoom?: ClipZoom;
+  replayZoom?: ClipZoom;
 };
 
 export type ReplayGoal = {
@@ -42,7 +46,10 @@ export function replayRate(settings: ReplaySettings | undefined): number {
 /**
  * Returns the clips with replay segments inserted after the clips they replay.
  * Replay segments copy their clip, with a new id, the replay window as trim,
- * `playbackRate`, `replayOf`, muted audio and no scorer callout.
+ * `playbackRate`, `replayOf`, muted audio and no scorer callout. A replay
+ * uses the clip's own replay zoom when it has one; otherwise it holds the
+ * clip's full zoom: a "slowly zoom in" clip ends fully zoomed, so the replay
+ * carries straight on instead of jumping back out.
  */
 export function withReplays<C extends ReplayableClip>(
   clips: C[],
@@ -74,6 +81,11 @@ export function withReplays<C extends ReplayableClip>(
         replayOf: clip.id!,
         muteAudio: true,
         showScorerAfterGoal: false,
+        ...(clip.replayZoom
+          ? { zoom: clip.replayZoom }
+          : clip.zoom
+            ? { zoom: { scale: clip.zoom.scale, x: clip.zoom.x, y: clip.zoom.y } }
+            : {}),
       });
     });
   }

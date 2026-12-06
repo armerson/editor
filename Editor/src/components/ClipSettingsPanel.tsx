@@ -3,6 +3,7 @@ import { formatTime } from "../lib/format"
 import { MoreOptions } from "./ui"
 import { inputClass } from "./uiClasses"
 import { ClipZoomControls } from "./ClipZoomControls"
+import { ClipSoundControls } from "./ClipSoundControls"
 
 type Props = {
   clip: Clip
@@ -11,6 +12,12 @@ type Props = {
   onDelete: () => void
   /** Tailwind aspect class of the reel (for the zoom frames). */
   aspectClass: string
+  /** Where the player is in this clip's video, or null when it isn't in the player. */
+  currentTime: number | null
+  /** Play this clip from just before a time. */
+  onListen: (time: number) => void
+  /** Whether a goal in this clip is set to replay. */
+  hasReplay: boolean
 }
 
 const ROLE_STYLE: Record<ClipRole, string> = {
@@ -20,7 +27,7 @@ const ROLE_STYLE: Record<ClipRole, string> = {
 }
 
 /** The selected clip: the everyday options, with the rest folded away. */
-export function ClipSettingsPanel({ clip, goalCount, onUpdate, onDelete, aspectClass }: Props) {
+export function ClipSettingsPanel({ clip, goalCount, onUpdate, onDelete, aspectClass, currentTime, onListen, hasReplay }: Props) {
   const isNormal = !clip.role || clip.role === "normal"
   return (
     <div className="rounded-xl border border-neutral-800 bg-neutral-900 p-4">
@@ -39,9 +46,21 @@ export function ClipSettingsPanel({ clip, goalCount, onUpdate, onDelete, aspectC
         <span className="text-xs text-neutral-300">Mute this clip's sound</span>
         <input type="checkbox" checked={clip.muteAudio ?? false} onChange={(e) => onUpdate({ muteAudio: e.target.checked })} className="h-4 w-4 rounded accent-yellow-500" />
       </label>
-      <div className="mt-2">
+      {!clip.muteAudio && (
+        <div className="mt-2 border-t border-neutral-800 pt-2">
+          <ClipSoundControls volume={clip.volume} moments={clip.mutedMoments} duration={clip.duration} currentTime={currentTime}
+            onVolume={(volume) => onUpdate({ volume })} onMoments={(mutedMoments) => onUpdate({ mutedMoments })} onListen={onListen} />
+        </div>
+      )}
+      <div className="mt-2 border-t border-neutral-800 pt-2">
         <ClipZoomControls zoom={clip.zoom} thumbnail={clip.thumbnail} aspectClass={aspectClass} onChange={(zoom) => onUpdate({ zoom })} />
       </div>
+      {hasReplay && isNormal && (
+        <div className="mt-2 border-t border-neutral-800 pt-2">
+          <ClipZoomControls label="Zoom in on the goal replay" zoom={clip.replayZoom} thumbnail={clip.thumbnail} aspectClass={aspectClass}
+            onChange={(replayZoom) => onUpdate({ replayZoom })} />
+        </div>
+      )}
 
       <MoreOptions>
         <div className="flex flex-wrap items-center gap-2">

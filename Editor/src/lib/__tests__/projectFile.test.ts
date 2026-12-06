@@ -63,6 +63,21 @@ describe("clip zoom", () => {
   })
 })
 
+describe("clip sound and replay zoom", () => {
+  it("saves volume, muted moments and replay zoom, and the renderer reads them", () => {
+    const extra = { volume: 0.4, mutedMoments: [{ start: 3, end: 4 }], replayZoom: { scale: 2, x: 0.6, y: 0.4 } }
+    const s = state({ clips: [{ ...state().clips[0], ...extra }] })
+    const snap = buildProjectSnapshot(s)
+    expect(snap.clips[0]).toMatchObject(extra)
+    expect(parseProject(JSON.stringify(snap))?.clips[0]).toMatchObject(extra)
+    const reel = projectJsonToHighlightReelData(buildDeviceProject(s) as never, { videoBasePath: "/" })
+    expect(reel.clips[0]).toMatchObject(extra)
+    const plain = buildProjectSnapshot(state({ clips: [{ ...state().clips[0], volume: 1, mutedMoments: [] }] })).clips[0]
+    expect(plain.volume).toBeUndefined()
+    expect(plain.mutedMoments).toBeUndefined()
+  })
+})
+
 describe("uploads and replays", () => {
   it("sends the uploaded copy to the server but keeps the local file for the device", () => {
     const s = state()

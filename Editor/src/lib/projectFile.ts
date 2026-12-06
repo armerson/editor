@@ -1,5 +1,6 @@
 // Turning the editor's state into the saved / rendered project JSON, and back.
 import { isClipZoomed } from "../../../Renderer/src/lib/clipZoom"
+import { cleanClipVolume, cleanMutedMoments } from "../../../Renderer/src/lib/clipAudio"
 import type { ProjectJson } from "../../../Renderer/src/data/projectAdapter"
 import type { AspectRatioPreset, CardBackgroundState, Clip, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "../types"
 import { DEFAULT_CARD_BACKGROUND } from "../types"
@@ -101,6 +102,9 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
       role: c.role ?? "normal",
       muteAudio: c.muteAudio ?? false,
       ...(isClipZoomed(c.zoom) ? { zoom: c.zoom } : {}),
+      ...(isClipZoomed(c.replayZoom) ? { replayZoom: c.replayZoom } : {}),
+      ...(cleanClipVolume(c.volume) !== undefined ? { volume: cleanClipVolume(c.volume) } : {}),
+      ...(cleanMutedMoments(c.mutedMoments) ? { mutedMoments: cleanMutedMoments(c.mutedMoments) } : {}),
       ...(remoteOf(c) ? { src: unwrapProxyUrl(remoteOf(c)!) } : {}),
       // Thumbnails are small data URLs, needed in the clip list after a restore.
       ...(c.thumbnail ? { thumbnail: c.thumbnail } : {}),

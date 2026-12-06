@@ -5,6 +5,7 @@
  */
 
 import { cleanClipZoom } from "../lib/clipZoom"
+import { cleanClipVolume, cleanMutedMoments } from "../lib/clipAudio"
 import type {
   HighlightReelData,
   IntroCardData,
@@ -53,6 +54,10 @@ export type ProjectClip = {
   muteAudio?: boolean
   /** Zoom on part of the picture; cleaned by cleanClipZoom. */
   zoom?: unknown
+  replayZoom?: unknown
+  /** The clip's sound 0–1 and silenced moments; cleaned by lib/clipAudio. */
+  volume?: unknown
+  mutedMoments?: unknown
   [key: string]: unknown
 }
 
@@ -234,6 +239,9 @@ export function projectJsonToHighlightReelData(
       showScorerAfterGoal: pc.showScorerAfterGoal,
       muteAudio: typeof pc.muteAudio === "boolean" ? pc.muteAudio : false,
       ...(cleanClipZoom(pc.zoom) ? { zoom: cleanClipZoom(pc.zoom) } : {}),
+      ...(cleanClipZoom(pc.replayZoom) ? { replayZoom: cleanClipZoom(pc.replayZoom) } : {}),
+      ...(cleanClipVolume(pc.volume) !== undefined ? { volume: cleanClipVolume(pc.volume) } : {}),
+      ...(cleanMutedMoments(pc.mutedMoments) ? { mutedMoments: cleanMutedMoments(pc.mutedMoments) } : {}),
     })
   }
 

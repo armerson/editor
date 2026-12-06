@@ -73,7 +73,16 @@ export type ClipData = {
   replayOf?: string;
   /** Zoom on part of the picture (see lib/clipZoom.ts). */
   zoom?: ClipZoom;
+  /** Zoom for this clip's goal replays; without it a replay holds `zoom`. */
+  replayZoom?: ClipZoom;
+  /** The clip's own sound, 0–1 (default 1). See lib/clipAudio.ts. */
+  volume?: number;
+  /** Moments silenced in the clip's sound, e.g. a swear word. */
+  mutedMoments?: MutedMoment[];
 };
+
+/** A silenced stretch of a clip's sound, in seconds of the clip's video. */
+export type MutedMoment = { start: number; end: number };
 
 /**
  * Zoom on a clip: scale (1–3) around a point, 0–1 across and down the picture

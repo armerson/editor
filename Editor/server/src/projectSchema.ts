@@ -28,6 +28,18 @@ export const ProjectSchema = z.object({
             mode: z.literal("push").optional(),
           })
           .optional(),
+        /** Zoom for this clip's goal replays (same shape as zoom). */
+        replayZoom: z
+          .object({
+            scale: z.number().min(1).max(3),
+            x: z.number().min(0).max(1),
+            y: z.number().min(0).max(1),
+            mode: z.literal("push").optional(),
+          })
+          .optional(),
+        /** The clip's own sound 0–1, and moments silenced (seconds in its video). */
+        volume: z.number().min(0).max(1).optional(),
+        mutedMoments: z.array(z.object({ start: z.number().min(0), end: z.number().min(0) })).max(50).optional(),
         src: z.string().url().optional(),
         thumbnail: z.string().url().optional(),
       })
