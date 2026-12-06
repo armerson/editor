@@ -1,7 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, Easing, Img, useCurrentFrame, interpolate, spring, useVideoConfig } from 'remotion';
 import type { CardBackgroundData, IntroCardData } from '../types/reel';
-import { readableAccent } from '../lib/cardColours';
 import { cardTeamName } from '../lib/lineupNames';
 import { BadgeImage } from './BadgeImage';
 import { CardBackground, hasCustomBackground } from './CardBackground';
@@ -42,13 +41,6 @@ function shade(hex: string, t: number): string {
 
 function easeOpacity(frame: number, from: number, to: number): number {
   return interpolate(frame, [from, to], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-}
-
-function easeTranslate(frame: number, from: number, to: number, distance = 10): number {
-  return interpolate(frame, [from, to], [distance, 0], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
@@ -98,7 +90,6 @@ export const IntroCard: React.FC<IntroCardProps> = ({
   homeBadgeUrl,
   awayBadgeUrl,
   imageUrl,
-  backgroundColor = '#0a0a0f',
   durationFrames,
   fps: fpsProp = 30,
   opponent: opponentProp,
@@ -115,12 +106,6 @@ export const IntroCard: React.FC<IntroCardProps> = ({
   // Scale relative to 1080p so the intro looks proportionally identical
   // across landscape (1920×1080), square (1080×1080) and vertical (1080×1920).
   const s = Math.min(width, height) / 1080;
-  // Each side is 560 wide at 1080p, but on a 1080-wide frame (square, vertical)
-  // two of those plus "VS", the gaps and padding don't fit, so cap each side at
-  // half of what's left. Landscape is unchanged.
-  const sideWidth = Math.min(560 * s, Math.max(200 * s, (width - 330 * s) / 2));
-  const badgeContainerWidthPx = Math.round(sideWidth);
-  const badgeSizePx = Math.round((sideWidth * 480) / 560);
 
   // ── Overall card fade-in/out ───────────────────────────────────────────────
   const cardOpacity = interpolate(
@@ -135,41 +120,6 @@ export const IntroCard: React.FC<IntroCardProps> = ({
   // the card is fully visible.
   const animFrame = Math.max(0, frame - TRANSITION_FRAMES);
 
-  // Badges: spring scale (0.72 → 1) with slight stagger
-  const homeBadgeScale = spring({
-    frame: animFrame,
-    fps: fpsProp,
-    config: { damping: 18, stiffness: 160, mass: 0.9 },
-    from: 0.72,
-    to: 1,
-  });
-  const awayBadgeScale = spring({
-    frame: Math.max(0, animFrame - 3),   // 3-frame stagger at 30fps ≈ 0.1 s
-    fps: fpsProp,
-    config: { damping: 18, stiffness: 160, mass: 0.9 },
-    from: 0.72,
-    to: 1,
-  });
-
-  // Opacity for badges (fade in faster than scale settles)
-  const homeBadgeOpacity = easeOpacity(animFrame, 0, 10);
-  const awayBadgeOpacity = easeOpacity(animFrame, 3, 13);
-
-  // VS: fade in around frame 10-18
-  const vsOpacity = easeOpacity(animFrame, 10, 18);
-
-  // Team labels: fade-up around frame 12-22
-  const homeLabelOpacity = easeOpacity(animFrame, 12, 22);
-  const homeLabelY = easeTranslate(animFrame, 12, 22, 8);
-  const awayLabelOpacity = easeOpacity(animFrame, 14, 24);
-  const awayLabelY = easeTranslate(animFrame, 14, 24, 8);
-
-  // Divider: fade in frame 18-24
-  const dividerOpacity = easeOpacity(animFrame, 18, 24);
-
-  // Subtitle block: fade-up frame 22-32
-  const subtitleOpacity = easeOpacity(animFrame, 22, 34);
-  const subtitleY = easeTranslate(animFrame, 22, 34, 10);
 
   // ── Badge URL resolution ───────────────────────────────────────────────────
   const effectiveHomeBadge = homeBadgeUrl || imageUrl || null;
