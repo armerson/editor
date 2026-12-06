@@ -86,6 +86,13 @@ export default function App({ active = true }: { active?: boolean }) {
   const [stats, setStats] = useState<StatsState>(() => ({ ...DEFAULT_STATS, rows: DEFAULT_STAT_ROWS.map((r) => ({ ...r })) }))
   const [aspectRatio, setAspectRatio] = useState<AspectRatioPreset>("landscape")
   const [glowUp, setGlowUp] = useState(false)
+  // The timeline hint shows until the coach has used the timeline once (on this device).
+  const [timelineUsed, setTimelineUsed] = useState<boolean>(() => { try { return localStorage.getItem("quickcut-timeline-used") === "1" } catch { return false } })
+  const markTimelineUsed = () => {
+    if (timelineUsed) return
+    setTimelineUsed(true)
+    try { localStorage.setItem("quickcut-timeline-used", "1") } catch { /* private mode */ }
+  }
   const [settings, setSettingsState] = useState<EditorSettings>(loadSettings)
   const setSettings = (patch: Partial<EditorSettings>) => setSettingsState((s) => { const next = { ...s, ...patch }; saveSettings(next); return next })
 
@@ -999,12 +1006,12 @@ export default function App({ active = true }: { active?: boolean }) {
               <AspectRatioPicker value={aspectRatio} onChange={setAspectRatio} />
               <button type="button" aria-pressed={glowUp} onClick={() => setGlowUp((g) => !g)}
                 title="Brighter, richer colours for flat match footage"
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${glowUp ? "border-yellow-400 bg-yellow-400/20 text-yellow-300" : "border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500"}`}>
-                ✨ Glow up
+                className={`whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${glowUp ? "border-yellow-400 bg-yellow-400/20 text-yellow-300" : "border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500"}`}>
+                ✨ Glow
               </button>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs tabular-nums text-neutral-500">{formatTime(currentReelTime)} / {formatTime(totalReelDuration)}</span>
+              <span className="hidden whitespace-nowrap text-xs tabular-nums text-neutral-500 sm:inline">{formatTime(currentReelTime)} / {formatTime(totalReelDuration)}</span>
               <button type="button" disabled={clips.length === 0}
                 onClick={() => (isPlayingReel ? stopAndSelect({ clipId: settingsClip?.id ?? null }) : handlePlayReel())}
                 className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400 disabled:cursor-not-allowed disabled:opacity-40">
@@ -1090,14 +1097,23 @@ export default function App({ active = true }: { active?: boolean }) {
               currentReelTime={currentReelTime}
               introDurationSeconds={effectiveIntroDuration} outroDurationSeconds={effectiveOutroDuration}
               clipStarts={clipStarts} replaySecondsByClip={replaySecondsByClip} totalDuration={totalReelDuration}
-              onSelectClip={(id) => { stopAndSelect({ clipId: id }); setStep("clips") }}
+              onSelectClip={(id) => { markTimelineUsed(); stopAndSelect({ clipId: id }); setStep("clips") }}
               onSelectIntro={() => { stopAndSelect({ intro: true }); setStep("match") }}
               onSelectOutro={() => { stopAndSelect({ outro: true }); setStep("match") }}
               onTrimIntro={(d) => setIntro((p) => ({ ...p, durationSeconds: Math.max(1, Math.min(10, d - slots.lineups / 30)) }))}
               onTrimOutro={(d) => setOutro((p) => ({ ...p, durationSeconds: Math.max(2, Math.min(20, d - slots.stats / 30)) }))}
-              onReorder={(from, to) => setClips((prev) => arrayMove(prev, from, to))}
-              onTrimClip={updateClipTrim} onAddGoalAtReelTime={handleAddGoalAtReelTime} />
-            {clips.length > 0 && <p className="mt-1 text-[11px] text-neutral-500">Tap a clip to play it · drag its yellow edges to trim · press and hold to move it</p>}
+              onReorder={(from, to) => { markTimelineUsed(); setClips((prev) => arrayMove(prev, from, to)) }}
+              onTrimClip={(id, start, end) => { markTimelineUsed(); updateClipTrim(id, start, end) }} onAddGoalAtReelTime={handleAddGoalAtReelTime}
+              onTrimPreview={(clipId, time) => {
+                // Show the frame being trimmed to (the handle selects its clip first).
+                const v = videoRef.current
+                if (isPlayingReel || !v) return
+                const c = clips.find((x) => x.id === clipId)
+                if (!c || v.src !== c.url) return
+                v.pause()
+                v.currentTime = time
+              }} />
+            {clips.length > 0 && !timelineUsed && <p className="mt-1 text-[11px] text-neutral-500">Tap a clip to play it · drag its yellow edges to trim · press and hold to move it</p>}
           </div>
         </div>
 
@@ -1116,6 +1132,7 @@ export default function App({ active = true }: { active?: boolean }) {
                   onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)}
                   aspectClass={ASPECT_RATIO_CLASS[aspectRatio]}
                   frameAspect={aspectRatio === "vertical" ? 9 / 16 : aspectRatio === "square" ? 1 : 16 / 9}
+                  onTrim={(start, end) => updateClipTrim(settingsClip.id, start, end)}
                   currentTime={!isPlayingReel && selectedClip && !selectedClip.replayOf && selectedClip.id === settingsClip.id ? videoCurrentTime : null}
                   onListen={(t) => listenFrom(settingsClip, t)}
                   hasReplay={goals.some((g) => g.clipId === settingsClip.id && g.replay)} />

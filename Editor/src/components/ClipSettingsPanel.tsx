@@ -1,6 +1,7 @@
 import type { Clip, ClipRole } from "../types"
-import { formatTime } from "../lib/format"
-import { MoreOptions } from "./ui"
+import { FoldSection, MoreOptions } from "./ui"
+import { ClipTrimControls } from "./ClipTrimControls"
+import { isClipZoomed } from "../../../Renderer/src/lib/clipZoom"
 import { inputClass } from "./uiClasses"
 import { ClipZoomControls } from "./ClipZoomControls"
 import { ClipSoundControls } from "./ClipSoundControls"
@@ -22,6 +23,8 @@ type Props = {
   hasReplay: boolean
   /** The reel's width ÷ height (for framing a cropped clip). */
   frameAspect: number
+  /** Set this clip's trim (seconds of its video). */
+  onTrim: (trimStart: number, trimEnd: number) => void
 }
 
 const ROLE_STYLE: Record<ClipRole, string> = {
@@ -31,46 +34,48 @@ const ROLE_STYLE: Record<ClipRole, string> = {
 }
 
 /** The selected clip: the everyday options, with the rest folded away. */
-export function ClipSettingsPanel({ clip, goalCount, onUpdate, onDelete, aspectClass, currentTime, onListen, hasReplay, frameAspect }: Props) {
+export function ClipSettingsPanel({ clip, goalCount, onUpdate, onDelete, aspectClass, currentTime, onListen, hasReplay, frameAspect, onTrim }: Props) {
   const isNormal = !clip.role || clip.role === "normal"
+  const moments = clip.mutedMoments?.length ?? 0
+  const soundSummary = clip.muteAudio ? "Muted"
+    : `${Math.round((clip.volume ?? 1) * 100)}%${moments ? ` · ${moments} muted moment${moments === 1 ? "" : "s"}` : ""}`
+  const zoomed = isClipZoomed(clip.zoom)
+  const pictureSummary = [
+    zoomed ? (clip.zoom!.mode === "push" ? `Slowly zoom in ${clip.zoom!.scale.toFixed(1)}×` : `Zoom ${clip.zoom!.scale.toFixed(1)}×`) : "No zoom",
+    clip.framing ? (clip.framing.x < 0.45 || clip.framing.y < 0.45 ? "slid left/up" : clip.framing.x > 0.55 || clip.framing.y > 0.55 ? "slid right/down" : "") : "",
+    isClipZoomed(clip.replayZoom) ? "replay zoom" : "",
+  ].filter(Boolean).join(" · ")
   return (
     <div className="rounded-xl border border-neutral-800 bg-neutral-900 p-4">
       <div className="mb-2 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold text-neutral-200">{clip.name}</h3>
-          <p className="text-xs text-neutral-500">
-            {formatTime(clip.trimEnd - clip.trimStart)} used of {formatTime(clip.duration)}{goalCount > 0 ? ` · ${goalCount} goal${goalCount === 1 ? "" : "s"}` : ""}
-          </p>
+          {goalCount > 0 && <p className="text-xs text-neutral-500">⚽ {goalCount} goal{goalCount === 1 ? "" : "s"}</p>}
         </div>
         <button type="button" onClick={onDelete}
           className="shrink-0 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-400 hover:bg-red-500/20">Remove</button>
       </div>
-      <p className="mb-2 text-[11px] text-neutral-500">Drag the yellow edges on the timeline to trim.</p>
-      <label className="flex cursor-pointer items-center justify-between gap-3">
-        <span className="text-xs text-neutral-300">Mute this clip's sound</span>
-        <input type="checkbox" checked={clip.muteAudio ?? false} onChange={(e) => onUpdate({ muteAudio: e.target.checked })} className="h-4 w-4 rounded accent-yellow-500" />
-      </label>
-      {!clip.muteAudio && (
-        <div className="mt-2 border-t border-neutral-800 pt-2">
-          <ClipSoundControls volume={clip.volume} moments={clip.mutedMoments} duration={clip.duration} currentTime={currentTime}
-            onVolume={(volume) => onUpdate({ volume })} onMoments={(mutedMoments) => onUpdate({ mutedMoments })} onListen={onListen} />
-        </div>
-      )}
-      {clip.sourceAspect && Math.abs(clip.sourceAspect - frameAspect) > 0.04 && (
-        <div className="mt-2 border-t border-neutral-800 pt-2">
+      <ClipTrimControls clip={clip} currentTime={currentTime} onTrim={onTrim} />
+
+      <FoldSection title="Sound" summary={soundSummary}>
+        <ClipSoundControls muted={clip.muteAudio ?? false} onMuted={(muteAudio) => onUpdate({ muteAudio })}
+          volume={clip.volume} moments={clip.mutedMoments} duration={clip.duration} currentTime={currentTime}
+          onVolume={(volume) => onUpdate({ volume })} onMoments={(mutedMoments) => onUpdate({ mutedMoments })} onListen={onListen} />
+      </FoldSection>
+
+      <FoldSection title="Picture" summary={pictureSummary}>
+        {clip.sourceAspect && Math.abs(clip.sourceAspect - frameAspect) > 0.04 && (
           <ClipFramingControls framing={clip.framing} sourceAspect={clip.sourceAspect} frameAspect={frameAspect} thumbnail={clip.thumbnail}
             aspectClass={aspectClass} onChange={(framing) => onUpdate({ framing })} />
-        </div>
-      )}
-      <div className="mt-2 border-t border-neutral-800 pt-2">
+        )}
         <ClipZoomControls zoom={clip.zoom} thumbnail={clip.thumbnail} aspectClass={aspectClass} onChange={(zoom) => onUpdate({ zoom })} objectPosition={framingObjectPosition(clip.framing)} />
-      </div>
-      {hasReplay && isNormal && (
-        <div className="mt-2 border-t border-neutral-800 pt-2">
-          <ClipZoomControls label="Zoom in on the goal replay" zoom={clip.replayZoom} thumbnail={clip.thumbnail} aspectClass={aspectClass}
-            onChange={(replayZoom) => onUpdate({ replayZoom })} objectPosition={framingObjectPosition(clip.framing)} />
-        </div>
-      )}
+        {hasReplay && isNormal && (
+          <div className="border-t border-neutral-800 pt-2">
+            <ClipZoomControls label="Zoom in on the goal replay" zoom={clip.replayZoom} thumbnail={clip.thumbnail} aspectClass={aspectClass}
+              onChange={(replayZoom) => onUpdate({ replayZoom })} objectPosition={framingObjectPosition(clip.framing)} />
+          </div>
+        )}
+      </FoldSection>
 
       <MoreOptions>
         <div className="flex flex-wrap items-center gap-2">

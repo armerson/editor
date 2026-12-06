@@ -2,6 +2,9 @@ import type { MutedMoment } from "../../../Renderer/src/types/reel"
 import { MAX_MUTED_MOMENTS, MAX_MUTED_MOMENT_SECONDS, momentAround } from "../../../Renderer/src/lib/clipAudio"
 
 type Props = {
+  /** The clip's sound switched off entirely. */
+  muted: boolean
+  onMuted: (muted: boolean) => void
   volume: number | undefined
   moments: MutedMoment[] | undefined
   /** Length of the clip's video, seconds. */
@@ -26,7 +29,7 @@ const clock = (t: number) => {
 const btn = "rounded-md border border-neutral-700 bg-neutral-800 px-2 py-1 text-[11px] text-neutral-300 hover:border-neutral-500"
 
 /** The clip's own sound: how loud, and moments silenced (e.g. a swear word). */
-export function ClipSoundControls({ volume, moments = [], duration, currentTime, onVolume, onMoments, onListen }: Props) {
+export function ClipSoundControls({ muted, onMuted, volume, moments = [], duration, currentTime, onVolume, onMoments, onListen }: Props) {
   const percent = Math.round((volume ?? 1) * 100)
   const save = (next: MutedMoment[]) => onMoments(next.length ? [...next].sort((a, b) => a.start - b.start) : undefined)
   const change = (i: number, m: MutedMoment) => save(moments.map((x, j) => (j === i ? m : x)))
@@ -40,11 +43,13 @@ export function ClipSoundControls({ volume, moments = [], duration, currentTime,
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-3">
-        <span className="w-24 text-xs text-neutral-300">Clip volume</span>
-        <input type="range" min={0} max={100} step={5} value={percent} aria-label="Clip volume"
-          onChange={(e) => onVolume(Number(e.target.value) >= 100 ? undefined : Number(e.target.value) / 100)} className="flex-1 accent-yellow-500" />
-        <span className="w-10 text-right text-xs tabular-nums text-neutral-300">{percent}%</span>
+        <button type="button" aria-pressed={muted} aria-label={muted ? "Turn this clip's sound on" : "Mute this clip"} onClick={() => onMuted(!muted)}
+          className={`shrink-0 rounded-md border px-2 py-1 text-sm ${muted ? "border-red-500/40 bg-red-500/10" : "border-neutral-700 bg-neutral-800 hover:border-neutral-500"}`}>{muted ? "🔇" : "🔊"}</button>
+        <input type="range" min={0} max={100} step={5} value={muted ? 0 : percent} disabled={muted} aria-label="Clip volume"
+          onChange={(e) => onVolume(Number(e.target.value) >= 100 ? undefined : Number(e.target.value) / 100)} className="flex-1 accent-yellow-500 disabled:opacity-40" />
+        <span className="w-12 text-right text-xs tabular-nums text-neutral-300">{muted ? "Muted" : `${percent}%`}</span>
       </div>
+      {muted ? null : (<>
 
       <div>
         <div className="flex items-center justify-between gap-2">
@@ -82,6 +87,7 @@ export function ClipSoundControls({ volume, moments = [], duration, currentTime,
           </ul>
         )}
       </div>
+      </>)}
     </div>
   )
 }

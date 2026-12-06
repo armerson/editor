@@ -98,6 +98,28 @@ export function NumberInput({ value, min, max, step = 0.5, onChange, className =
   )
 }
 
+/** A light folding section inside a panel: title and one-line summary, tap to open. Open/closed is remembered for this visit. */
+export function FoldSection({ title, summary, children, defaultOpen = false }: { title: string; summary: string; children: ReactNode; defaultOpen?: boolean }) {
+  const key = `quickcut-fold-open:${title}`
+  const [open, setOpen] = useState<boolean>(() => {
+    try { const v = sessionStorage.getItem(key); return v === null ? defaultOpen : v === "1" } catch { return defaultOpen }
+  })
+  const toggle = () => setOpen((o) => {
+    try { sessionStorage.setItem(key, o ? "0" : "1") } catch { /* private mode */ }
+    return !o
+  })
+  return (
+    <div className="mt-2 border-t border-neutral-800 pt-2">
+      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-2 py-0.5 text-left">
+        <span className={`inline-block text-[10px] text-neutral-500 transition-transform ${open ? "rotate-90" : ""}`}>▸</span>
+        <span className="text-xs font-semibold text-neutral-200">{title}</span>
+        <span className="ml-auto truncate text-[11px] text-neutral-500">{summary}</span>
+      </button>
+      {open && <div className="mt-2 space-y-2">{children}</div>}
+    </div>
+  )
+}
+
 /** Rarely needed settings, folded away. */
 export function MoreOptions({ children, label = "More options" }: { children: ReactNode; label?: string }) {
   return (

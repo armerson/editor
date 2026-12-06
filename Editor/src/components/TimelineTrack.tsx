@@ -70,56 +70,82 @@ type TrimHandleProps = {
   /** Goal times (in clip seconds) used as extra snap targets. */
   goalTimesInClip: number[]
   onTrim: (clipId: string, trimStart: number, trimEnd: number) => void
+  /** While dragging: show this time of the clip's video in the player. */
+  onPreview?: (clipId: string, time: number) => void
+  /** The handle was grabbed: select this clip. */
+  onGrab?: (clipId: string) => void
 }
 
-function TrimHandle({ side, clip, pxPerSec, goalTimesInClip, onTrim }: TrimHandleProps) {
-  const dragRef = useRef<{ startX: number; startTrim: number } | null>(null)
+const trimClock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`
+
+// The handle follows the finger and shows the time; the player shows that
+// frame; the trim is applied on release (changing it live re-laid the
+// timeline under the finger, so the left handle seemed not to move).
+function TrimHandle({ side, clip, pxPerSec, goalTimesInClip, onTrim, onPreview, onGrab }: TrimHandleProps) {
+  const dragRef = useRef<{ startX: number; startTrim: number; value: number } | null>(null)
   const frame = useRef(0)
+  const [live, setLive] = useState<{ offset: number; time: number } | null>(null)
+
+  const valueAt = (clientX: number) => {
+    const d = dragRef.current!
+    const raw = d.startTrim + (clientX - d.startX) / pxPerSec
+    if (side === "left") return Math.max(0, Math.min(snapToTargets(raw, [0, ...goalTimesInClip]), clip.trimEnd - 0.5))
+    return Math.max(clip.trimStart + 0.5, Math.min(clip.duration, snapToTargets(raw, [clip.duration, ...goalTimesInClip])))
+  }
 
   return (
     <div
-      style={{ touchAction: "none" }}
-      className={`absolute top-0 bottom-0 z-20 flex w-2.5 items-center justify-center [@media(pointer:coarse)]:w-5 ${
+      style={{ touchAction: "none", transform: live ? `translateX(${live.offset}px)` : undefined }}
+      className={`absolute top-0 bottom-0 z-20 flex w-4 items-center justify-center [@media(pointer:coarse)]:w-7 ${
         side === "left" ? "left-0" : "right-0"
       } cursor-ew-resize`}
       onPointerDown={(e) => {
         e.stopPropagation()
         e.currentTarget.setPointerCapture(e.pointerId)
-        dragRef.current = {
-          startX: e.clientX,
-          startTrim: side === "left" ? clip.trimStart : clip.trimEnd,
-        }
+        const startTrim = side === "left" ? clip.trimStart : clip.trimEnd
+        dragRef.current = { startX: e.clientX, startTrim, value: startTrim }
+        setLive({ offset: 0, time: startTrim })
+        onGrab?.(clip.id)
+        onPreview?.(clip.id, startTrim)
       }}
       onPointerMove={(e) => {
         if (!dragRef.current) return
         const clientX = e.clientX
-        // At most one trim update per screen frame keeps dragging smooth on phones.
+        // At most one update per screen frame keeps dragging smooth on phones.
         cancelAnimationFrame(frame.current)
         frame.current = requestAnimationFrame(() => {
-        if (!dragRef.current) return
-        const dSec = (clientX - dragRef.current.startX) / pxPerSec
-        if (side === "left") {
-          // Snap to 0 (clip start) and any goal times in this clip
-          const raw = dragRef.current.startTrim + dSec
-          const snapped = snapToTargets(raw, [0, ...goalTimesInClip])
-          const newStart = Math.max(0, Math.min(snapped, clip.trimEnd - 0.5))
-          onTrim(clip.id, newStart, clip.trimEnd)
-        } else {
-          // Snap to clip natural end and any goal times in this clip
-          const raw = dragRef.current.startTrim + dSec
-          const snapped = snapToTargets(raw, [clip.duration, ...goalTimesInClip])
-          const newEnd = Math.max(clip.trimStart + 0.5, Math.min(clip.duration, snapped))
-          onTrim(clip.id, clip.trimStart, newEnd)
-        }
+          const d = dragRef.current
+          if (!d) return
+          const value = valueAt(clientX)
+          d.value = value
+          setLive({ offset: (value - d.startTrim) * pxPerSec, time: value })
+          onPreview?.(clip.id, value)
         })
       }}
       onPointerUp={(e) => {
+        const d = dragRef.current
         dragRef.current = null
+        cancelAnimationFrame(frame.current)
         e.currentTarget.releasePointerCapture(e.pointerId)
+        setLive(null)
+        if (d && Math.abs(d.value - d.startTrim) > 0.001) {
+          if (side === "left") onTrim(clip.id, d.value, clip.trimEnd)
+          else onTrim(clip.id, clip.trimStart, d.value)
+        }
       }}
+      onPointerCancel={() => { dragRef.current = null; setLive(null) }}
+      // Reordering listens for mouse and touch presses (not pointer ones), so
+      // stop those too, or a trim drag also drags the whole clip.
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="h-full w-0.5 rounded-full bg-yellow-400/80" />
+      <div className={`h-3/4 rounded-full border border-black/40 shadow ${live ? "w-1.5 bg-yellow-300" : "w-1 bg-yellow-400/90"}`} />
+      {live && (
+        <span className={`pointer-events-none absolute top-0.5 whitespace-nowrap rounded bg-black/85 px-1 text-[10px] font-bold tabular-nums text-yellow-300 ${side === "left" ? "left-0" : "right-0"}`}>
+          {trimClock(live.time)}
+        </span>
+      )}
     </div>
   )
 }
@@ -135,9 +161,10 @@ type ClipCellProps = {
   goalTimesInClip: number[]
   onSelect: (id: string) => void
   onTrim: (clipId: string, trimStart: number, trimEnd: number) => void
+  onTrimPreview?: (clipId: string, time: number) => void
 }
 
-function ClipCell({ clip, isSelected, hasGoals, widthPx, pxPerSec, goalTimesInClip, onSelect, onTrim }: ClipCellProps) {
+function ClipCell({ clip, isSelected, hasGoals, widthPx, pxPerSec, goalTimesInClip, onSelect, onTrim, onTrimPreview }: ClipCellProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: clip.id })
 
@@ -205,8 +232,8 @@ function ClipCell({ clip, isSelected, hasGoals, widthPx, pxPerSec, goalTimesInCl
       </div>
 
       {/* Trim handles — only visible on hover/selection */}
-      <TrimHandle side="left" clip={clip} pxPerSec={pxPerSec} goalTimesInClip={goalTimesInClip} onTrim={onTrim} />
-      <TrimHandle side="right" clip={clip} pxPerSec={pxPerSec} goalTimesInClip={goalTimesInClip} onTrim={onTrim} />
+      <TrimHandle side="left" clip={clip} pxPerSec={pxPerSec} goalTimesInClip={goalTimesInClip} onTrim={onTrim} onPreview={onTrimPreview} onGrab={onSelect} />
+      <TrimHandle side="right" clip={clip} pxPerSec={pxPerSec} goalTimesInClip={goalTimesInClip} onTrim={onTrim} onPreview={onTrimPreview} onGrab={onSelect} />
     </button>
   )
 }
@@ -327,6 +354,8 @@ type Props = {
   onTrimOutro: (newDuration: number) => void
   onReorder: (from: number, to: number) => void
   onTrimClip: (clipId: string, trimStart: number, trimEnd: number) => void
+  /** While a trim handle is dragged: show that time of the clip in the player. */
+  onTrimPreview?: (clipId: string, time: number) => void
   /** If provided, clicking the timeline background at a time position opens the
    *  goal dialog at that reel position. */
   onAddGoalAtReelTime?: (reelTimeSec: number) => void
@@ -356,6 +385,7 @@ export function TimelineTrack({
   onTrimOutro,
   onReorder,
   onTrimClip,
+  onTrimPreview,
   onAddGoalAtReelTime,
   clipStarts,
   replaySecondsByClip,
@@ -592,6 +622,7 @@ export function TimelineTrack({
                       goalTimesInClip={goalTimesByClip.get(clip.id) ?? []}
                       onSelect={onSelectClip}
                       onTrim={onTrimClip}
+                      onTrimPreview={onTrimPreview}
                     />
                     {replaySeconds > 0 && (
                       <div title={`Goal replay · ${replaySeconds.toFixed(1)}s`}
