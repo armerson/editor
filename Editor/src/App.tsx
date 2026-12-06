@@ -34,7 +34,7 @@ import { MoreOptions } from "./components/ui"
 import { GoalClipsPanel } from "./components/GoalClipsPanel"
 import { arrayMove } from "@dnd-kit/sortable"
 import { withReplays } from "../../Renderer/src/lib/replays"
-import { buildReelPlan, clipAtReelTime, clipReelSeconds, isNormalRole, type PlaybackClip } from "./lib/reelPlan"
+import { buildReelPlan, cardStarts, clipAtReelTime, clipReelSeconds, isNormalRole, reelPointAt, type PlaybackClip } from "./lib/reelPlan"
 import {
   DEFAULT_INTRO, DEFAULT_OUTRO, buildDeviceProject, buildProjectSnapshot, outroScore, parseProject,
   remoteOf, safeFileName, shareCaption, type EditorState, type MusicState,
@@ -143,9 +143,13 @@ export default function App({ active = true }: { active?: boolean }) {
   const reelStartTimeRef = useRef(0)
   const outroStartTimeRef = useRef(0)
   const musicStartedThisReelRef = useRef(false)
+  // After skipping into a card, when it ends (performance.now() ms); null = show all of it.
+  const cardEndsAtRef = useRef<number | null>(null)
+  // Bumped on each skip, so a card already showing restarts its timer.
+  const [seekNonce, setSeekNonce] = useState(0)
   const rafIdRef = useRef(0)
   // Latest values for the animation-frame loop, without re-subscribing it.
-  const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0 })
+  const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0, outroStart: 0 })
 
   // ── Derived ─────────────────────────────────────────────────────────────────
   const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, replayLength: settings.replayLength, credit: settings.credit, glowUp, lineups, stats, cardBackground }
@@ -163,7 +167,8 @@ export default function App({ active = true }: { active?: boolean }) {
   )
   const plan = useMemo(() => buildReelPlan(playbackClips, effectiveIntroDuration, effectiveOutroDuration), [playbackClips, effectiveIntroDuration, effectiveOutroDuration])
   const { introRoleClips, normalClips, outroRoleClips, order: reelPlaybackOrder, startTimes: reelClipStartTimes, totalDuration: totalReelDuration } = plan
-  live.current = { isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: totalReelDuration, outroSeconds: effectiveOutroDuration }
+  const { outroStart: outroCardStart } = cardStarts(plan, effectiveOutroDuration)
+  live.current = { isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: totalReelDuration, outroSeconds: effectiveOutroDuration, outroStart: outroCardStart }
 
   const clipStarts = useMemo(() => new Map(reelPlaybackOrder.map((c, i) => [c.id, reelClipStartTimes[i]])), [reelPlaybackOrder, reelClipStartTimes])
   const replaySecondsByClip = useMemo(() => {
@@ -586,7 +591,7 @@ export default function App({ active = true }: { active?: boolean }) {
   }
 
   const stopAndSelect = (sel: { clipId?: string | null; intro?: boolean; outro?: boolean }) => {
-    setIsPlayingReel(false); setShowIntroCard(false); setShowOutroCard(false)
+    setIsPlayingReel(false); setShowIntroCard(false); setShowOutroCard(false); cardEndsAtRef.current = null
     setSelectedClipId(sel.clipId ?? null); setIntroSelected(!!sel.intro); setOutroSelected(!!sel.outro)
     audioRef.current?.pause()
   }
@@ -760,19 +765,51 @@ export default function App({ active = true }: { active?: boolean }) {
     doTransition(reelPlaybackOrder.findIndex((c) => c.id === selectedClip.id) + 1)
   }
 
+  /** Play the reel from any point: a clip, a replay, or part-way into a card. */
+  const playReelFrom = (reelSeconds: number) => {
+    const point = reelPointAt(plan, reelSeconds, effectiveIntroDuration, effectiveOutroDuration)
+    if (!point) return
+    const primary = primaryRef.current
+    const buffer = bufferRef.current
+    primary?.pause(); buffer?.pause()
+    audioRef.current?.pause()
+    activePrimaryRef.current = true; videoRef.current = primary; setActivePrimary(true)
+    setIntroSelected(false); setOutroSelected(false); setIsPlayingReel(true); setSeekNonce((n) => n + 1)
+    // The music and the card clocks run from this.
+    const t = point.kind === "clip" ? plan.startTimes[point.index] + (point.timeInClip - plan.order[point.index].trimStart) / (plan.order[point.index].playbackRate || 1) : reelSeconds
+    reelStartTimeRef.current = performance.now() - Math.max(0, t) * 1000
+    musicStartedThisReelRef.current = false
+    setCurrentReelTime(Math.max(0, t))
+    if (point.kind === "clip") {
+      const clip = reelPlaybackOrder[point.index]
+      cardEndsAtRef.current = null
+      setShowIntroCard(false); setShowOutroCard(false); setSelectedClipId(clip.id)
+      if (primary) {
+        loadInto(primary, clip, { muted: clipMuted(clip) })
+        primary.currentTime = point.timeInClip
+        void primary.play().catch((err) => console.warn("[reel] play failed", err))
+      }
+      const next = reelPlaybackOrder[point.index + 1]
+      if (next) loadInto(buffer, next, { muted: true })
+      return
+    }
+    // A card: show it for what's left, with the clip after it ready.
+    const total = point.kind === "intro" ? effectiveIntroDuration : effectiveOutroDuration
+    cardEndsAtRef.current = performance.now() + Math.max(0, total - point.into) * 1000
+    const after = point.kind === "intro" ? reelPlaybackOrder[introRoleClips.length] : outroRoleClips[0]
+    if (after) loadInto(primary, after, { muted: true })
+    setSelectedClipId(null)
+    if (point.kind === "intro") { setShowIntroCard(true); setShowOutroCard(false) }
+    else { outroStartTimeRef.current = performance.now() - point.into * 1000; setShowIntroCard(false); setShowOutroCard(true) }
+  }
+
   const handlePlayReel = () => {
     if (reelPlaybackOrder.length === 0 && effectiveIntroDuration <= 0 && effectiveOutroDuration <= 0) return
-    activePrimaryRef.current = true; videoRef.current = primaryRef.current; setActivePrimary(true)
-    const firstClip = reelPlaybackOrder[0]
-    if (firstClip) loadInto(primaryRef.current, firstClip)
-    const showIntroNow = introRoleClips.length === 0 && effectiveIntroDuration > 0
-    const secondClip = reelPlaybackOrder[1]
-    if (secondClip) loadInto(bufferRef.current, secondClip, { muted: true })
-    setShowIntroCard(showIntroNow); setShowOutroCard(false); setIsPlayingReel(true)
-    setIntroSelected(false); setOutroSelected(false)
-    setSelectedClipId(showIntroNow ? null : (firstClip?.id ?? null)); setCurrentReelTime(0)
-    reelStartTimeRef.current = performance.now(); musicStartedThisReelRef.current = false
+    playReelFrom(0)
   }
+
+  /** How long the card now showing stays up: what's left after a skip, else all of it. */
+  const cardMs = (seconds: number) => (cardEndsAtRef.current != null ? Math.max(0, cardEndsAtRef.current - performance.now()) : seconds * 1000)
 
   // Outside playback, the music volume follows the slider.
   useEffect(() => {
@@ -787,11 +824,12 @@ export default function App({ active = true }: { active?: boolean }) {
       if (!l.isPlayingReel) return
       const elapsed = (performance.now() - reelStartTimeRef.current) / 1000
       if (l.showIntroCard) setCurrentReelTime(elapsed)
-      if (l.showOutroCard) setCurrentReelTime(l.totalDuration - l.outroSeconds + (performance.now() - outroStartTimeRef.current) / 1000)
+      if (l.showOutroCard) setCurrentReelTime(l.outroStart + (performance.now() - outroStartTimeRef.current) / 1000)
       const audio = audioRef.current
       if (audio && l.music.track && !musicStartedThisReelRef.current && elapsed >= l.music.startInReel) {
         musicStartedThisReelRef.current = true
-        audio.currentTime = Math.max(0, l.music.startInTrack)
+        // Started late when the reel was skipped past the music's start.
+        audio.currentTime = Math.max(0, l.music.startInTrack + elapsed - l.music.startInReel)
         audio.volume = l.music.volume
         void audio.play().catch(() => {})
       }
@@ -815,33 +853,36 @@ export default function App({ active = true }: { active?: boolean }) {
     if (!isPlayingReel || !showIntroCard) return
     const afterIntro = reelPlaybackOrder[introRoleClips.length]
     const t = window.setTimeout(() => {
+      cardEndsAtRef.current = null
       setShowIntroCard(false)
       if (afterIntro && isNormalRole(afterIntro)) setSelectedClipId(afterIntro.id)
       else if (effectiveOutroDuration > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true) }
       else if (afterIntro) setSelectedClipId(afterIntro.id)
       else setIsPlayingReel(false)
-    }, effectiveIntroDuration * 1000)
+    }, cardMs(effectiveIntroDuration))
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlayingReel, showIntroCard])
+  }, [isPlayingReel, showIntroCard, seekNonce])
 
   useEffect(() => {
     if (!isPlayingReel || !showOutroCard) return
     const t = window.setTimeout(() => {
+      cardEndsAtRef.current = null
       setShowOutroCard(false)
       if (outroRoleClips[0]) setSelectedClipId(outroRoleClips[0].id)
       else setIsPlayingReel(false)
-    }, effectiveOutroDuration * 1000)
+    }, cardMs(effectiveOutroDuration))
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlayingReel, showOutroCard])
+  }, [isPlayingReel, showOutroCard, seekNonce])
 
   // After a card, play whichever clip is now selected in the active video.
   useEffect(() => {
     if (!isPlayingReel || showIntroCard || showOutroCard || !selectedClip) return
     const v = videoRef.current
     if (v && v.paused) {
-      if (v.src !== selectedClip.url || Math.abs(v.currentTime - selectedClip.trimStart) > 0.3) loadInto(v, selectedClip)
+      // (A clip skipped into part-way keeps its place.)
+      if (v.src !== selectedClip.url || v.currentTime < selectedClip.trimStart - 0.3 || v.currentTime >= selectedClip.trimEnd) loadInto(v, selectedClip)
       v.playbackRate = selectedClip.playbackRate || 1
       v.muted = clipMuted(selectedClip)
       void v.play().catch(() => {})
@@ -1104,6 +1145,7 @@ export default function App({ active = true }: { active?: boolean }) {
               onTrimOutro={(d) => setOutro((p) => ({ ...p, durationSeconds: Math.max(2, Math.min(20, d - slots.stats / 30)) }))}
               onReorder={(from, to) => { markTimelineUsed(); setClips((prev) => arrayMove(prev, from, to)) }}
               onTrimClip={(id, start, end) => { markTimelineUsed(); updateClipTrim(id, start, end) }} onAddGoalAtReelTime={handleAddGoalAtReelTime}
+              playing={isPlayingReel} onSeekReel={playReelFrom}
               onTrimPreview={(clipId, time) => {
                 // Show the frame being trimmed to (the handle selects its clip first).
                 const v = videoRef.current
