@@ -2,6 +2,7 @@ import type { Dispatch, ReactNode, SetStateAction } from "react"
 import type { OutroData } from "../types"
 import { Field, MoreOptions, NumberInput, Panel, Toggle } from "./ui"
 import { inputClass } from "./uiClasses"
+import { starSponsor } from "../lib/sponsors"
 
 type Props = {
   outro: OutroData
@@ -38,9 +39,14 @@ export function OutroPanel({ outro, setOutro, preview, computedScore, onPickSpon
             {Array.from({ length: 8 }).map((_, i) => {
               const url = outro.sponsorLogoUrls[i]
               return (
-                <div key={i} className="flex items-center gap-2 rounded-lg border border-neutral-700 bg-neutral-800 p-1.5">
+                <div key={i} className={`flex items-center gap-2 rounded-lg border p-1.5 ${url && i === 0 ? "border-yellow-500/60 bg-yellow-500/10" : "border-neutral-700 bg-neutral-800"}`}>
                   {url ? (
                     <>
+                      <button type="button" aria-pressed={i === 0}
+                        aria-label={i === 0 ? `Sponsor ${i + 1} shows in the corner` : `Show sponsor ${i + 1} in the corner`}
+                        title={i === 0 ? "Shows in the corner during clips" : "Show this one in the corner during clips"}
+                        onClick={() => setOutro((p) => ({ ...p, sponsorLogoUrls: starSponsor(p.sponsorLogoUrls, i) }))}
+                        className={`text-lg leading-none ${i === 0 ? "text-yellow-400" : "text-neutral-500 hover:text-yellow-300"}`}>{i === 0 ? "★" : "☆"}</button>
                       <img src={url} alt={`Sponsor ${i + 1}`} className="h-8 w-12 rounded object-contain" />
                       <div className="flex flex-col gap-0.5">
                         <button type="button" onClick={() => onPickSponsor(i)} className="text-[9px] text-neutral-400 hover:text-white">Change</button>
@@ -55,7 +61,7 @@ export function OutroPanel({ outro, setOutro, preview, computedScore, onPickSpon
               )
             })}
           </div>
-          <p className="mt-1.5 text-[10px] text-neutral-500">Logo 1 also shows in the corner during the clips.</p>
+          <p className="mt-1.5 text-[10px] text-neutral-500">★ The starred logo also shows in the corner during the clips. Tap ☆ on another to switch.</p>
         </div>
         <MoreOptions>
           <div className="flex items-center justify-between"><span className="text-xs text-neutral-300">Outro card</span><Toggle on={outro.enabled} onChange={(enabled) => setOutro((v) => ({ ...v, enabled }))} label="Outro card" /></div>
