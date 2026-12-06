@@ -164,11 +164,15 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
 };
 
 /** "REPLAY" label on goal replays (same look as the editor preview). */
-const ReplayBadge: React.FC = () => (
+// On a tall frame the scoreboard spans nearly the full width, so the badge
+// goes just below it instead of beside it.
+const ReplayBadge: React.FC = () => {
+  const { width, height } = useVideoConfig();
+  return (
   <div
     style={{
       position: 'absolute',
-      top: '4%',
+      top: height > width * 1.3 ? '11%' : '4%',
       right: '3%',
       padding: '0.4em 0.9em',
       borderRadius: 6,
@@ -182,4 +186,5 @@ const ReplayBadge: React.FC = () => (
   >
     REPLAY
   </div>
-);
+  );
+};

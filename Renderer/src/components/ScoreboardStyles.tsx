@@ -4,6 +4,7 @@
 // and both renderers, so what the coach sees is what gets made.
 import React from 'react';
 import { ScorerLine } from './ScorerLabel';
+import { BadgeImage } from './BadgeImage';
 import { readableAccent } from '../lib/cardColours';
 import { AbsoluteFill, Img, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
@@ -66,7 +67,7 @@ export const BroadcastScoreboard: React.FC<ScoreboardOverlayData> = ({
       }}
     >
       {badge ? (
-        <Img src={badge} style={{ width: px(44), height: px(44), objectFit: 'contain', flexShrink: 0 }} />
+        <BadgeImage src={badge} size={px(44)} />
       ) : null}
       <span style={{ ...ellipsis, maxWidth: px(300), fontSize: px(32), fontWeight: 800, letterSpacing: px(1.5), textTransform: 'uppercase' }}>
         {name}

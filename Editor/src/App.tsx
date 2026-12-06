@@ -1051,11 +1051,11 @@ export default function App({ active = true }: { active?: boolean }) {
               <div className="absolute inset-x-3 bottom-3 z-20 rounded-lg bg-red-950/90 px-3 py-2 text-xs text-red-100" role="alert">{playError}</div>
             )}
             {selectedClip?.replayOf && videoVisible && (
-              <div className="pointer-events-none absolute right-3 top-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black">REPLAY</div>
+              <div className={`pointer-events-none absolute right-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black ${aspectRatio === "vertical" ? "top-[12%]" : "top-3"}`}>REPLAY</div>
             )}
             {selectedClip?.url && isNormalClip && !selectedClip.replayOf && !overlayHidden && !introSelected && !outroSelected && (
               <button type="button" onClick={handleGoalClick} title="Mark a goal here (G)"
-                className="absolute right-3 top-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400">⚽ GOAL</button>
+                className={`absolute right-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400 ${aspectRatio === "vertical" ? "top-[12%]" : "top-3"}`}>⚽ GOAL</button>
             )}
             {selectedClip?.url && isNormalClip && selectedClip.showScoreboard && !overlayHidden && reelData.scoreboard && !introSelected && !outroSelected && (() => {
               // Until the player reports a time for this clip, it is at the clip's start
