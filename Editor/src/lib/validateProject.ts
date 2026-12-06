@@ -19,7 +19,7 @@ export function validateProjectForExport(project: ProjectData): string[] {
     if (!hasSrc) {
       const label = clip.name || `Clip ${index + 1}`
       errors.push(
-        `Clip ${index + 1} (${label}) is missing src. Upload the video before exporting.`
+        `Clip ${index + 1} (${label}): its video isn't on this device. Tap the clip on the timeline, then "Choose ${label} again".`
       )
     }
   })
@@ -27,7 +27,7 @@ export function validateProjectForExport(project: ProjectData): string[] {
   const musicFileName = project.music?.musicFileName?.trim()
   const musicUrl = project.music?.musicUrl?.trim()
   if (musicFileName && !musicUrl) {
-    errors.push("Music selected but not uploaded.")
+    errors.push("The music file isn't on this device. Choose the track again under Music.")
   }
 
   return errors
