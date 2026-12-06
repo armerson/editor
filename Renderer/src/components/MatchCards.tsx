@@ -71,7 +71,7 @@ export function splitSquad(players: LineupPlayer[]): { starters: LineupPlayer[];
 }
 
 export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: number; background?: CardBackgroundData }> = ({
-  home, away, homeFormation, awayFormation, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames, background,
+  home, away, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames, background,
 }) => {
   const { width, height, px, opacity, fadeUp, s } = useCard(durationFrames);
   const accent = accentColor || ACCENT;
@@ -83,7 +83,7 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   // the names; square and vertical stack them, with a bigger badge on vertical.
   const wide = width >= height * 1.2;
   const badge = wide ? px(120) : height > width * 1.3 ? px(170) : px(120);
-  const headerH = wide ? badge : badge + px(14 + 46 + 38);
+  const headerH = wide ? badge : badge + px(14 + 46);
   const pad = { y: px(50), x: px(40) };
   const colW = (width - pad.x * 2 - px(40)) / 2;
   // Space left for the starters after the title, header and subs, in px.
@@ -94,21 +94,17 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   const font = Math.min(Math.round(rowH * 0.5), Math.round(colW / 13));
   const subsFont = Math.max(px(22), Math.round(font * 0.72));
 
-  const column = (side: 'home' | 'away', team: string, badgeUrl: string | undefined, formation: string | undefined, squad: ReturnType<typeof splitSquad>, delay: number) => (
+  const column = (side: 'home' | 'away', team: string, badgeUrl: string | undefined, squad: ReturnType<typeof splitSquad>, delay: number) => (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', ...fadeUp(delay) }}>
       {wide ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: px(22), maxWidth: '100%', height: headerH }}>
           <Badge src={badgeUrl} size={badge} name={team} framed />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ ...ellipsis, fontSize: px(40), fontWeight: 800, letterSpacing: px(1), textTransform: 'uppercase' }}>{team}</div>
-            {formation ? <div style={{ marginTop: px(4), fontSize: px(26), color: 'rgba(255,255,255,0.5)', fontVariantNumeric: 'tabular-nums' }}>{formation}</div> : null}
-          </div>
+          <div style={{ ...ellipsis, minWidth: 0, fontSize: px(40), fontWeight: 800, letterSpacing: px(1), textTransform: 'uppercase' }}>{team}</div>
         </div>
       ) : (
         <>
           <Badge src={badgeUrl} size={badge} name={team} framed />
           <div style={{ ...ellipsis, maxWidth: '100%', marginTop: px(14), fontSize: px(38), fontWeight: 800, letterSpacing: px(1), textTransform: 'uppercase' }}>{team}</div>
-          <div style={{ height: px(34), marginTop: px(4), fontSize: px(26), color: 'rgba(255,255,255,0.5)', fontVariantNumeric: 'tabular-nums' }}>{formation ?? ''}</div>
         </>
       )}
       <div style={{ width: '100%', maxWidth: Math.min(colW, px(680)), marginTop: px(18) }}>
@@ -145,9 +141,9 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
       <Backdrop bg={background} />
       <div style={{ position: 'relative', textAlign: 'center', fontSize: px(26), fontWeight: 800, letterSpacing: Math.round(8 * s), color: accent, ...fadeUp(0) }}>LINE-UPS</div>
       <div style={{ position: 'relative', display: 'flex', gap: px(40), marginTop: px(28), minHeight: 0 }}>
-        {column('home', homeTeam, homeBadgeUrl, homeFormation, h, 3)}
+        {column('home', homeTeam, homeBadgeUrl, h, 3)}
         <div style={{ width: 1, background: 'linear-gradient(180deg, transparent, rgba(255,255,255,0.14), transparent)' }} />
-        {column('away', awayTeam, awayBadgeUrl, awayFormation, a, 7)}
+        {column('away', awayTeam, awayBadgeUrl, a, 7)}
       </div>
     </AbsoluteFill>
   );

@@ -21,7 +21,7 @@ export function LineupsPanel({ lineups, setLineups, homeName, awayName }: Lineup
   const setText = (key: "homeText" | "awayText", value: string) =>
     setLineups((l) => ({ ...l, [key]: value, enabled: l.enabled || (!l.homeText.trim() && !l.awayText.trim() && !!value.trim()) }))
 
-  const team = (key: "homeText" | "awayText", formationKey: "homeFormation" | "awayFormation", name: string, fallback: string) => {
+  const team = (key: "homeText" | "awayText", name: string, fallback: string) => {
     const count = parseLineupText(lineups[key]).length
     return (
       <div className="min-w-0 flex-1">
@@ -33,8 +33,6 @@ export function LineupsPanel({ lineups, setLineups, homeName, awayName }: Lineup
         </div>
         <textarea value={lineups[key]} onChange={(e) => setText(key, e.target.value)} rows={8}
           placeholder={"1 Alex Smith\n2 Sam Jones\n…"} className={`${inputClass} resize-y font-mono leading-5`} aria-label={`${name || fallback} line-up`} />
-        <input type="text" value={lineups[formationKey]} onChange={(e) => set({ [formationKey]: e.target.value })}
-          placeholder="Formation (e.g. 4-4-2)" className={`${inputClass} mt-1.5`} aria-label={`${name || fallback} formation`} />
       </div>
     )
   }
@@ -46,8 +44,8 @@ export function LineupsPanel({ lineups, setLineups, homeName, awayName }: Lineup
         For youth teams, first names only is fine.
       </p>
       <div className="flex gap-2">
-        {team("homeText", "homeFormation", homeName, "Your team")}
-        {team("awayText", "awayFormation", awayName, "Opponent")}
+        {team("homeText", homeName, "Your team")}
+        {team("awayText", awayName, "Opponent")}
       </div>
       <MoreOptions>
         <Field label="Card length (s)"><NumberInput value={lineups.durationSeconds} min={3} max={15} step={1} onChange={(v) => set({ durationSeconds: v })} /></Field>
