@@ -97,8 +97,10 @@ export default function App({ active = true }: { active?: boolean }) {
   const [currentReelTime, setCurrentReelTime] = useState(0)
   const [toastText, setToastText] = useState<string | null>(null)
   const [step, setStep] = useState<Step>("clips")
-  const [autoSaveStatus, setAutoSaveStatus] = useState<"saved" | "pending" | null>(null)
-  const [draftBanner, setDraftBanner] = useState<"visible" | "dismissed" | null>(null)
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"saved" | "pending" | "failed" | null>(null)
+  // "restoring" while the last reel is loaded back in (autosave waits), then
+  // "restored" for the note that says so.
+  const [draftBanner, setDraftBanner] = useState<"restoring" | "restored" | "dismissed" | null>(null)
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
@@ -273,12 +275,14 @@ export default function App({ active = true }: { active?: boolean }) {
     if (!project) { toast("No saved project"); return }
     try { await applyProjectToState(project); toast("Project loaded") } catch { toast("Load failed") }
   }
-  const handleRestoreDraft = async () => {
-    const project = parseProject(localStorage.getItem(DRAFT_STORAGE_KEY))
-    setDraftBanner("dismissed")
-    if (!project) return
-    await applyProjectToState(project)
-    toast("Draft restored")
+  // Start afresh: the saved reel is deleted and the page reloads empty. The
+  // flag stops the autosave on leaving the page from writing it straight back.
+  const discardingDraftRef = useRef(false)
+  const handleStartNewReel = () => {
+    if (!window.confirm("Start a new reel? This clears the reel you're working on (your clips stay on this device).")) return
+    discardingDraftRef.current = true
+    try { localStorage.removeItem(DRAFT_STORAGE_KEY) } catch { /* private mode */ }
+    window.location.reload()
   }
 
   const handleExportProject = () => {
@@ -290,19 +294,28 @@ export default function App({ active = true }: { active?: boolean }) {
     toast("Project exported")
   }
 
-  // On start: offer to carry on with the last session's work.
+  // On start: carry straight on with the last session's work (a refresh or a
+  // closed tab loses nothing). The note above the editor offers a new reel.
   useEffect(() => {
-    const project = parseProject(localStorage.getItem(DRAFT_STORAGE_KEY))
-    if (project && project.clips.length > 0) setDraftBanner("visible")
-    else applyLastBranding() // new reel: start with the club's usual badge, name and sponsors
+    let project: ReturnType<typeof parseProject> = null
+    try { project = parseProject(localStorage.getItem(DRAFT_STORAGE_KEY)) } catch { /* private mode */ }
+    if (project && project.clips.length > 0) {
+      setDraftBanner("restoring")
+      applyProjectToState(project)
+        .then(() => setDraftBanner("restored"))
+        .catch(() => { setDraftBanner("dismissed"); toast("Your last reel couldn't be reopened") })
+    } else applyLastBranding() // new reel: start with the club's usual badge, name and sponsors
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Autosave the draft 2 s after the last change, and when the page is hidden.
   const saveDraftRef = useRef(() => {})
-  saveDraftRef.current = () => { if (draftBanner !== "visible") setAutoSaveStatus(writeStorage(DRAFT_STORAGE_KEY) ? "saved" : null) }
+  saveDraftRef.current = () => {
+    if (draftBanner === "restoring" || discardingDraftRef.current) return
+    setAutoSaveStatus(writeStorage(DRAFT_STORAGE_KEY) ? "saved" : "failed")
+  }
   useEffect(() => {
-    if (draftBanner === "visible") return // don't overwrite the draft before it's restored or dismissed
+    if (draftBanner === "restoring") return // don't overwrite the draft before it's back
     setAutoSaveStatus("pending")
     const tid = window.setTimeout(() => saveDraftRef.current(), 2000)
     return () => window.clearTimeout(tid)
@@ -893,18 +906,18 @@ export default function App({ active = true }: { active?: boolean }) {
           className="min-w-0 flex-1 border-0 border-b border-transparent bg-transparent px-0 text-sm text-neutral-300 focus:border-neutral-600 focus:outline-none"
           placeholder="Reel name" />
         <span className="hidden shrink-0 text-xs text-neutral-500 sm:inline" role="status">
-          {toastText ?? (autoSaveStatus === "saved" ? "● Saved on this device" : autoSaveStatus === "pending" ? "Saving…" : "")}
+          {toastText ?? (autoSaveStatus === "saved" ? "● Saved on this device" : autoSaveStatus === "pending" ? "Saving…" : autoSaveStatus === "failed" ? "⚠ Not saved: this device's storage is full. Export the project file to keep it." : "")}
         </span>
         <AccountMenu onUpgrade={() => setShowUpgradeModal(true)} />
       </header>
       {toastText && <p className="px-4 pt-1 text-xs text-neutral-300 sm:hidden" role="status">{toastText}</p>}
 
-      {draftBanner === "visible" && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-yellow-600/30 bg-yellow-500/10 px-4 py-2.5">
-          <span className="text-sm text-yellow-300">Carry on with your last reel?</span>
+      {draftBanner === "restored" && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-yellow-600/30 bg-yellow-500/10 px-4 py-2" role="status">
+          <span className="text-sm text-yellow-300">Your last reel is back, just as you left it.</span>
           <div className="flex gap-2">
-            <button type="button" onClick={() => void handleRestoreDraft()} className="rounded-lg bg-yellow-500 px-3 py-1 text-xs font-semibold text-black hover:bg-yellow-400">Carry on</button>
-            <button type="button" onClick={() => { setDraftBanner("dismissed"); applyLastBranding() }} className="rounded-lg border border-neutral-700 px-3 py-1 text-xs text-neutral-400 hover:bg-neutral-800">Start a new reel</button>
+            <button type="button" onClick={handleStartNewReel} className="rounded-lg border border-neutral-700 px-3 py-1 text-xs text-neutral-400 hover:bg-neutral-800">Start a new reel</button>
+            <button type="button" onClick={() => setDraftBanner("dismissed")} aria-label="Close" className="rounded-lg px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-800">✕</button>
           </div>
         </div>
       )}
