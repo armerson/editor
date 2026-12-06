@@ -14,6 +14,8 @@ const TRANSITION_FRAMES = 15;
 const IMG_TIMEOUT_MS = 90_000
 
 type IntroCardProps = IntroCardData & {
+  /** Club colour (the scoreboard's): outlines the competition label. */
+  accentColor?: string;
   /** Total duration of the intro in frames — used to time the fade-out. */
   durationFrames: number;
   /**
@@ -97,6 +99,7 @@ export const IntroCard: React.FC<IntroCardProps> = ({
   competition,
   sponsorLogoUrl,
   background,
+  accentColor,
 }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
@@ -398,44 +401,38 @@ export const IntroCard: React.FC<IntroCardProps> = ({
             {score}
           </span>
         )}
-        {matchDate && (
-          <span style={{ fontSize: Math.round(36 * s), color: 'rgba(255,255,255,0.45)' }}>
-            {matchDate}
-          </span>
-        )}
-        {ageGroup && (
-          <span
-            style={{
-              fontSize: Math.round(26 * s),
-              fontWeight: 700,
-              letterSpacing: Math.round(6 * s),
-              textTransform: 'uppercase',
-              color: 'rgba(255,255,255,0.35)',
-            }}
-          >
-            {ageGroup}
-          </span>
-        )}
+        {/* The competition leads (a cup tie matters), then the date and age
+            group on one line, then the label. */}
         {competition && (
           <span
             style={{
-              fontSize: Math.round(26 * s),
-              fontWeight: 700,
-              letterSpacing: Math.round(6 * s),
+              marginTop: Math.round(4 * s),
+              padding: `${Math.round(8 * s)}px ${Math.round(24 * s)}px`,
+              borderRadius: 999,
+              border: `${Math.max(2, Math.round(2.5 * s))}px solid ${accentColor || 'rgba(99,102,241,0.9)'}`,
+              background: 'rgba(255,255,255,0.06)',
+              fontSize: Math.round(30 * s),
+              fontWeight: 800,
+              letterSpacing: Math.round(3 * s),
               textTransform: 'uppercase',
-              color: 'rgba(255,255,255,0.38)',
+              color: '#fff',
             }}
           >
             {competition}
           </span>
         )}
+        {(matchDate || ageGroup) && (
+          <span style={{ marginTop: Math.round(6 * s), fontSize: Math.round(34 * s), fontWeight: 500, color: 'rgba(255,255,255,0.82)' }}>
+            {[matchDate, ageGroup].filter(Boolean).join(' · ')}
+          </span>
+        )}
         <span
           style={{
             fontSize: Math.round(26 * s),
-            fontWeight: 700,
-            letterSpacing: Math.round(6 * s),
+            fontWeight: 800,
+            letterSpacing: Math.round(7 * s),
             textTransform: 'uppercase',
-            color: 'rgba(99,102,241,0.85)',
+            color: 'rgb(129,140,248)',
             marginTop: Math.round(6 * s),
           }}
         >

@@ -39,7 +39,7 @@ export const IntroSlot: React.FC<{ data: SlotData; fps: number }> = ({ data, fps
     <>
       {f.introCard > 0 && (
         <Sequence durationInFrames={f.introCard} name="Intro card">
-          <IntroCard {...data.intro} durationFrames={f.introCard} fps={fps} background={data.cardBackground} />
+          <IntroCard {...data.intro} durationFrames={f.introCard} fps={fps} background={data.cardBackground} accentColor={data.scoreboard?.accentColor} />
         </Sequence>
       )}
       {f.lineups > 0 && (
