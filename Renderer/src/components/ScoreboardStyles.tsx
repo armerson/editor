@@ -5,6 +5,7 @@
 import React from 'react';
 import { ScorerLine } from './ScorerLabel';
 import { BadgeImage } from './BadgeImage';
+import { safeArea } from '../lib/safeArea';
 import { readableAccent } from '../lib/cardColours';
 import { AbsoluteFill, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
@@ -32,6 +33,12 @@ const useScale = () => {
   return Math.min(width, height) / 1080;
 };
 
+/** Extra room above the scoreboard on 9:16, below the app's own controls. */
+const useTopOffset = () => {
+  const { width, height } = useVideoConfig();
+  return safeArea(width, height).top;
+};
+
 const ellipsis: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 
 /** TV-style bar: badges, names, the score on the club colour, clock chip, scorer tab. */
@@ -49,6 +56,7 @@ export const BroadcastScoreboard: React.FC<ScoreboardOverlayData> = ({
   awayBadgeUrl,
 }) => {
   const s = useScale();
+  const topOffset = useTopOffset();
   const px = (n: number) => Math.round(n * s);
   const accent = accentColor || DEFAULT_ACCENT;
   const onAccent = textOn(accent);
@@ -76,7 +84,7 @@ export const BroadcastScoreboard: React.FC<ScoreboardOverlayData> = ({
   );
 
   return (
-    <AbsoluteFill style={{ boxSizing: 'border-box', pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'flex-start', padding: px(28) }}>
+    <AbsoluteFill style={{ boxSizing: 'border-box', pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'flex-start', padding: px(28), paddingTop: px(28) + topOffset }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: scorerSide === 'away' ? 'flex-end' : 'flex-start', fontFamily: FONT, color: '#fff' }}>
         <div style={{ display: 'flex', alignItems: 'stretch', boxShadow: `0 ${px(6)}px ${px(18)}px rgba(0,0,0,0.45)`, borderRadius: px(6), overflow: 'hidden' }}>
           {clockOrPeriod ? (
@@ -141,12 +149,13 @@ export const MinimalScoreboard: React.FC<ScoreboardOverlayData> = ({
   accentColor,
 }) => {
   const s = useScale();
+  const topOffset = useTopOffset();
   const px = (n: number) => Math.round(n * s);
   const accent = accentColor || DEFAULT_ACCENT;
   const name = (n: string) => <span style={{ ...ellipsis, maxWidth: px(220), fontWeight: 600 }}>{n}</span>;
 
   return (
-    <AbsoluteFill style={{ boxSizing: 'border-box', pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'flex-start', padding: px(22) }}>
+    <AbsoluteFill style={{ boxSizing: 'border-box', pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'flex-start', padding: px(22), paddingTop: px(22) + topOffset }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: px(6), fontFamily: FONT, color: '#fff' }}>
         <div
           style={{

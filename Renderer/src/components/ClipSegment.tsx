@@ -176,7 +176,7 @@ const ReplayBadge: React.FC = () => {
   <div
     style={{
       position: 'absolute',
-      top: height > width * 1.3 ? '11%' : '4%',
+      top: height > width * 1.3 ? '22%' : '4%',
       right: '3%',
       padding: '0.4em 0.9em',
       borderRadius: 6,

@@ -1061,11 +1061,11 @@ export default function App({ active = true }: { active?: boolean }) {
               <div className="absolute inset-x-3 bottom-3 z-20 rounded-lg bg-red-950/90 px-3 py-2 text-xs text-red-100" role="alert">{playError}</div>
             )}
             {selectedClip?.replayOf && videoVisible && (
-              <div className={`pointer-events-none absolute right-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black ${aspectRatio === "vertical" ? "top-[12%]" : "top-3"}`}>REPLAY</div>
+              <div className={`pointer-events-none absolute right-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black ${aspectRatio === "vertical" ? "top-[22%]" : "top-3"}`}>REPLAY</div>
             )}
             {selectedClip?.url && isNormalClip && !selectedClip.replayOf && !overlayHidden && !introSelected && !outroSelected && (
               <button type="button" onClick={handleGoalClick} title="Mark a goal here (G)"
-                className={`absolute right-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400 ${aspectRatio === "vertical" ? "top-[12%]" : "top-3"}`}>⚽ GOAL</button>
+                className={`absolute right-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400 ${aspectRatio === "vertical" ? "top-[22%]" : "top-3"}`}>⚽ GOAL</button>
             )}
             {selectedClip?.url && isNormalClip && selectedClip.showScoreboard && !overlayHidden && reelData.scoreboard && !introSelected && !outroSelected && (() => {
               // Until the player reports a time for this clip, it is at the clip's start
@@ -1078,7 +1078,7 @@ export default function App({ active = true }: { active?: boolean }) {
                 goalFlash={scorer && t - scorer.timeInClip < GOAL_FLASH_SECONDS ? Math.max(0, t - scorer.timeInClip) : undefined} />
             })()}
             {outro.sponsorLogoUrls[0] && selectedClip?.url && isNormalClip && !overlayHidden && !introSelected && !outroSelected && (
-              <div className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center justify-center rounded-md bg-black/45 px-1.5 py-1">
+              <div className={`pointer-events-none absolute flex items-center justify-center rounded-md bg-black/45 px-1.5 py-1 ${aspectRatio === "vertical" ? "bottom-[26%] left-1/2 -translate-x-1/2" : "bottom-2.5 right-2.5"}`}>
                 <img src={outro.sponsorLogoUrls[0]} alt="Sponsor" className="h-10 max-w-[110px] object-contain" />
               </div>
             )}

@@ -36,6 +36,8 @@ describe('badge shape', () => {
     expect(shapeFromCorners([white, white, white, white])).toBe('circle');
     expect(shapeFromCorners([clear, clear, clear, clear])).toBe('free');
     expect(shapeFromCorners([white, clear, white, white])).toBe('free');
-    expect(shapeFromCorners([[30, 60, 150, 255], [30, 60, 150, 255], [30, 60, 150, 255], [30, 60, 150, 255]])).toBe('free');
+    const grey: [number, number, number, number] = [185, 185, 190, 255];
+    expect(shapeFromCorners([grey, grey, grey, grey])).toBe('circle');
+    expect(shapeFromCorners([white, [30, 60, 150, 255], white, white])).toBe('free');
   });
 });

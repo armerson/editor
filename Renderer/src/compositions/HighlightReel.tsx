@@ -4,6 +4,7 @@ import { Audio as BrowserAudio } from '@remotion/media';
 import type { GoalEvent, HighlightReelData } from '../types/reel';
 import { ClipSegment } from '../components/ClipSegment';
 import { GOAL_FLASH_SECONDS } from '../components/ScorerLabel';
+import { isTallFrame, safeArea } from '../lib/safeArea';
 import { ScoreboardOverlay } from '../components/ScoreboardOverlay';
 import { cardFrames, IntroSlot, OutroSlot } from '../components/CardSlots';
 import { LowerThirdsOverlay } from '../components/LowerThirdsOverlay';
@@ -18,49 +19,25 @@ import {
 // ─── Sponsor logo overlay ──────────────────────────────────────────────────────
 const SPONSOR_IMG_TIMEOUT_MS = 90_000;
 
+// The sponsor during clips: a corner logo on 16:9 and 1:1; on 9:16 a modest
+// logo centred just above the app's caption area (clips fill the frame, so
+// there's no black bar to put it in).
 const SponsorLogoOverlay: React.FC<{ src: string }> = ({ src }) => {
   const { width, height } = useVideoConfig();
-  const isWidescreen = width / height > 1.5; // 16:9
-
-  if (isWidescreen) {
-    const s = height / 1080;
-    const logoPx = Math.round(168 * s);
-    const pad = Math.round(24 * s);
-    return (
-      <AbsoluteFill style={{ pointerEvents: 'none' }}>
-        <div style={{
-          position: 'absolute',
-          bottom: pad,
-          right: pad,
-          background: 'rgba(0,0,0,0.45)',
-          borderRadius: Math.round(8 * s),
-          padding: Math.round(6 * s),
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-          <Img
-            src={src}
-            delayRenderTimeoutInMilliseconds={SPONSOR_IMG_TIMEOUT_MS}
-            style={{ height: logoPx, maxWidth: Math.round(logoPx * 2.5), objectFit: 'contain' }}
-          />
-        </div>
-      </AbsoluteFill>
-    );
-  }
-
-  // 1:1 or 9:16 — centre the logo in the bottom black bar
-  const videoHeight = Math.round(width * 9 / 16);
-  const blackBarHeight = Math.round((height - videoHeight) / 2);
-  const logoPx = Math.round(blackBarHeight * 0.65);
+  const s = Math.min(width, height) / 1080;
+  const tall = isTallFrame(width, height);
+  const logoPx = Math.round((tall ? 110 : 168) * s);
+  const pad = Math.round(24 * s);
   return (
     <AbsoluteFill style={{ pointerEvents: 'none' }}>
       <div style={{
         position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: blackBarHeight,
+        ...(tall
+          ? { bottom: safeArea(width, height).bottom + Math.round(24 * s), left: '50%', transform: 'translateX(-50%)' }
+          : { bottom: pad, right: pad }),
+        background: 'rgba(0,0,0,0.45)',
+        borderRadius: Math.round(8 * s),
+        padding: Math.round(6 * s),
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -68,7 +45,7 @@ const SponsorLogoOverlay: React.FC<{ src: string }> = ({ src }) => {
         <Img
           src={src}
           delayRenderTimeoutInMilliseconds={SPONSOR_IMG_TIMEOUT_MS}
-          style={{ height: logoPx, maxWidth: Math.round(width * 0.55), objectFit: 'contain' }}
+          style={{ height: logoPx, maxWidth: Math.round(logoPx * 2.5), objectFit: 'contain', display: 'block' }}
         />
       </div>
     </AbsoluteFill>

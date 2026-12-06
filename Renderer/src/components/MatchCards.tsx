@@ -9,6 +9,7 @@ import { CardBackground, hasCustomBackground } from './CardBackground';
 import { cardTeamName, sheetName } from '../lib/lineupNames';
 import { readableAccent } from '../lib/cardColours';
 import { BadgeImage } from './BadgeImage';
+import { safeArea } from '../lib/safeArea';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const BG = '#0a0a0f';
@@ -97,7 +98,8 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   // Narrow columns (square, vertical) need more lines for the same subs.
   const subsLines = wide ? 3 : 5;
   const subsH = hasSubs ? px(wide ? 140 : 220) : 0;
-  const listSpace = height - pad.y * 2 - px(36 + 17 + 28) - headerH - px(18) - subsH;
+  const safe = safeArea(width, height);
+  const listSpace = height - pad.y * 2 - safe.top - safe.bottom - px(36 + 17 + 28) - headerH - px(18) - subsH;
   const rowH = Math.max(px(30), Math.min(px(84), Math.floor(listSpace / rows)));
   // Names are "A. SURNAME" in capitals; about 15 characters' width must fit the column.
   const font = Math.min(Math.round(rowH * 0.5), Math.round(colW / 15));
@@ -147,7 +149,7 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   );
 
   return (
-    <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${pad.y}px ${pad.x}px`, overflow: 'hidden', justifyContent: 'center' }}>
+    <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${pad.y + safe.top}px ${pad.x}px ${pad.y + safe.bottom}px`, overflow: 'hidden', justifyContent: 'center' }}>
       <Backdrop bg={background} />
       <CardTitle text="LINE-UPS" accent={accent} px={px} s={s} style={fadeUp(0)} />
       <div style={{ position: 'relative', display: 'flex', gap: px(40), marginTop: px(28), minHeight: 0 }}>
@@ -176,10 +178,11 @@ export function formatStat(value: number, unit = ''): string {
 export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: number; background?: CardBackgroundData }> = ({
   rows, source, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames, background,
 }) => {
-  const { frame, height, px, opacity, fadeUp, s } = useCard(durationFrames);
+  const { frame, width, height, px, opacity, fadeUp, s } = useCard(durationFrames);
   const accent = readableAccent(accentColor || ACCENT, background);
   const shown = rows.slice(0, 10);
-  const listSpace = height - px(100) - px(220) - (source ? px(40) : 0);
+  const safe = safeArea(width, height);
+  const listSpace = height - safe.top - safe.bottom - px(100) - px(220) - (source ? px(40) : 0);
   const rowH = Math.max(px(56), Math.min(px(96), Math.floor(listSpace / Math.max(shown.length, 1))));
   const font = Math.round(Math.min(rowH * 0.42, px(38)));
 
@@ -210,7 +213,7 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
   };
 
   return (
-    <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${px(50)}px ${px(60)}px`, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+    <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${px(50) + safe.top}px ${px(60)}px ${px(50) + safe.bottom}px`, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
       <Backdrop bg={background} />
       <div style={{ position: 'relative', width: '100%', maxWidth: px(1100), display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <CardTitle text="MATCH STATS" accent={accent} px={px} s={s} style={fadeUp(0)} />

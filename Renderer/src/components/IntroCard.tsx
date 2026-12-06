@@ -3,6 +3,7 @@ import { AbsoluteFill, Easing, Img, useCurrentFrame, interpolate, spring, useVid
 import type { CardBackgroundData, IntroCardData } from '../types/reel';
 import { cardTeamName } from '../lib/lineupNames';
 import { BadgeImage } from './BadgeImage';
+import { safeArea } from '../lib/safeArea';
 import { CardBackground, hasCustomBackground } from './CardBackground';
 
 /** Frames for overall card fade-in / fade-out — dissolves into first clip. */
@@ -174,7 +175,9 @@ export const IntroCard: React.FC<IntroCardProps> = ({
   const barIn = interpolate(animFrame, [22, 36], [1, 0], ease);
   const sweep = interpolate(animFrame, [12, 70], [-60, 260], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
-  const badgeSize = Math.round(tall ? 400 * s : Math.min(380 * s, (width - 360 * s) / 2 * 0.82));
+  const badgeSize = Math.round(tall ? 320 * s : Math.min(380 * s, (width - 360 * s) / 2 * 0.82));
+  // On 9:16 keep clear of the app's own controls (top bar, caption).
+  const safe = safeArea(width, height);
   // Names fit their column: the longest word must fit on one line.
   // Each team's column: what's left beside the VS (side by side), or most of the width (stacked).
   const columnPx = tall ? width * 0.9 : (width - 120 * s - 240 * s) / 2;
@@ -232,7 +235,7 @@ export const IntroCard: React.FC<IntroCardProps> = ({
 
       {/* Header */}
       {/* Header on a dark tag, so the diagonal passes behind it */}
-      <div style={{ position: 'absolute', top: Math.round((tall ? 110 : 50) * s), left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: headerIn }}>
+      <div style={{ position: 'absolute', top: tall ? safe.top + Math.round(20 * s) : Math.round(50 * s), left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: headerIn }}>
         <div style={{ transform: `skewX(${skew}deg)`, background: 'rgba(7,11,20,0.9)', padding: `${Math.round(12 * s)}px ${Math.round(30 * s)}px`, boxShadow: '0 8px 24px rgba(0,0,0,0.4)', borderBottom: `${Math.max(3, Math.round(4 * s))}px solid ${accent}` }}>
           <span style={{ display: 'block', transform: `skewX(${-skew}deg)`, fontSize: Math.round(28 * s), fontWeight: 800, letterSpacing: Math.round(10 * s), color: '#fff', textTransform: 'uppercase', paddingLeft: Math.round(10 * s) }}>Match Highlights</span>
         </div>
@@ -240,7 +243,7 @@ export const IntroCard: React.FC<IntroCardProps> = ({
 
       {/* Badges, VS */}
       <AbsoluteFill style={{ display: 'flex', flexDirection: tall ? 'column' : 'row', alignItems: 'center', justifyContent: showAway ? 'space-evenly' : 'center',
-        padding: tall ? `${Math.round(220 * s)}px ${Math.round(40 * s)}px ${Math.round(240 * s)}px` : `${Math.round(120 * s)}px ${Math.round(60 * s)}px ${Math.round(150 * s)}px` }}>
+        padding: tall ? `${safe.top + Math.round(110 * s)}px ${Math.round(40 * s)}px ${safe.bottom + Math.round(110 * s)}px` : `${Math.round(120 * s)}px ${Math.round(60 * s)}px ${Math.round(150 * s)}px` }}>
         {badge(effectiveHomeBadge, cardTeamName(homeName), homePop)}
         {showAway ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', transform: `scale(${1.5 - 0.5 * vsPop})`, opacity: Math.min(1, vsPop * 1.5) }}>
@@ -253,7 +256,7 @@ export const IntroCard: React.FC<IntroCardProps> = ({
 
       {/* Lower-third: competition and date */}
       {(competition || meta) && (
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: Math.round((tall ? 130 : 56) * s), display: 'flex', justifyContent: 'center',
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: tall ? safe.bottom + Math.round(20 * s) : Math.round(56 * s), display: 'flex', justifyContent: 'center',
           transform: `translateY(${barIn * 160}%)`, opacity: 1 - barIn }}>
           <div style={{ display: 'flex', alignItems: 'stretch', transform: 'skewX(-12deg)', boxShadow: '0 10px 30px rgba(0,0,0,0.45)', maxWidth: '92%' }}>
             {competition ? (
@@ -272,7 +275,7 @@ export const IntroCard: React.FC<IntroCardProps> = ({
 
       {/* Sponsor: bottom right (above the bar on vertical) */}
       {sponsorLogoUrl && (
-        <div style={{ position: 'absolute', right: Math.round(40 * s), bottom: Math.round((tall ? 240 : 40) * s), display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: Math.round(6 * s), opacity: namesIn }}>
+        <div style={{ position: 'absolute', right: Math.round(40 * s), bottom: tall ? safe.bottom + Math.round(100 * s) : Math.round(40 * s), display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: Math.round(6 * s), opacity: namesIn }}>
           <span style={{ fontSize: Math.round(16 * s), color: 'rgba(255,255,255,0.55)', letterSpacing: Math.round(2 * s), textTransform: 'uppercase' }}>Sponsored by</span>
           <Img src={sponsorLogoUrl} delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS} style={{ height: Math.round(70 * s), maxWidth: Math.round(260 * s), objectFit: 'contain' }} />
         </div>

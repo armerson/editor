@@ -9,11 +9,16 @@ const IMG_TIMEOUT_MS = 90_000;
 type Shape = 'circle' | 'free';
 const shapes = new Map<string, Shape>();
 
-/** Pure: a badge whose four corners are all opaque and light is on a square. */
+/**
+ * Pure: a badge whose four corners are opaque and all the same colour (white,
+ * grey, any solid background) is a crest on a square, best cut to a circle;
+ * transparent or mixed corners (a cut-out shield) mean show it whole.
+ */
 export function shapeFromCorners(corners: Array<[number, number, number, number]>): Shape {
   const solid = corners.every(([, , , a]) => a > 240);
-  const light = corners.every(([r, g, b]) => r > 200 && g > 200 && b > 200);
-  return solid && light ? 'circle' : 'free';
+  const [r0, g0, b0] = corners[0]!;
+  const same = corners.every(([r, g, b]) => Math.abs(r - r0) < 40 && Math.abs(g - g0) < 40 && Math.abs(b - b0) < 40);
+  return solid && same ? 'circle' : 'free';
 }
 
 function useBadgeShape(src: string): Shape {

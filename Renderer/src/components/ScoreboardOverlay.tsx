@@ -1,6 +1,7 @@
 // Three looks: classic (v3 — scorer inside the box, below the score row), broadcast and minimal.
 import React from 'react';
 import { ScorerLine } from './ScorerLabel';
+import { safeArea } from '../lib/safeArea';
 import { AbsoluteFill, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
 import { BroadcastScoreboard, MinimalScoreboard } from './ScoreboardStyles';
@@ -38,7 +39,7 @@ const ClassicScoreboard: React.FC<ScoreboardOverlayProps> = ({
         pointerEvents: 'none',
         justifyContent: 'flex-start',
         alignItems: 'flex-start',
-        paddingTop: Math.round(24 * s),
+        paddingTop: Math.round(24 * s) + safeArea(width, height).top,
         paddingLeft: Math.round(24 * s),
       }}
     >

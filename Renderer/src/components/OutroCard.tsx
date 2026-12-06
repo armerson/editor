@@ -1,6 +1,7 @@
 import React from 'react';
 import { cardTeamName } from '../lib/lineupNames';
 import { BadgeImage } from './BadgeImage';
+import { safeArea } from '../lib/safeArea';
 import { AbsoluteFill, Easing, Img, useCurrentFrame, interpolate, spring, useVideoConfig } from 'remotion';
 import type { CardBackgroundData, OutroCardData } from '../types/reel';
 import { CardBackground, hasCustomBackground } from './CardBackground';
@@ -72,8 +73,10 @@ export const OutroCard: React.FC<OutroCardProps> = ({
   const n = logos.length;
   const logoH = Math.round((n <= 3 ? 130 : n <= 5 ? 104 : 84) * s * (tall ? 1.25 : 1));
 
-  const badge = Math.round((tall ? 250 : 200) * s);
-  const colW = Math.round(tall ? (width - 400 * s) / 2 : Math.min(420 * s, (width - 520 * s) / 2));
+  const badge = Math.round((tall ? 220 : 200) * s);
+  // Tall: the score sits above the teams, so each team gets half the width.
+  const colW = Math.round(tall ? (width - 120 * s) / 2 : Math.min(420 * s, (width - 520 * s) / 2));
+  const safe = safeArea(width, height);
   const nameSize = (name: string) => {
     const longest = Math.max(4, ...name.split(/\s+/).map((w) => w.length));
     return Math.round(Math.min((tall ? 44 : 38) * s, colW / (longest * 0.86)));
@@ -122,26 +125,41 @@ export const OutroCard: React.FC<OutroCardProps> = ({
       <AbsoluteFill style={{ background: 'repeating-linear-gradient(115deg, rgba(255,255,255,0.025) 0 2px, transparent 2px 14px)' }} />
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse 85% 85% at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%)' }} />
 
-      <AbsoluteFill style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', padding: `${Math.round((tall ? 110 : 48) * s)}px ${Math.round(40 * s)}px ${Math.round((credit ? 70 : 44) * s)}px` }}>
+      <AbsoluteFill style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: tall ? 'space-evenly' : 'space-between', padding: `${Math.round((tall ? 30 : 48) * s) + safe.top}px ${Math.round(40 * s)}px ${Math.round((credit ? 70 : 44) * s) + safe.bottom}px` }}>
         {/* FULL TIME tag */}
         <div style={{ transform: 'skewX(-12deg)', background: 'rgba(7,11,20,0.9)', padding: `${Math.round(12 * s)}px ${Math.round(30 * s)}px`, boxShadow: '0 8px 24px rgba(0,0,0,0.4)', borderBottom: `${Math.max(3, Math.round(4 * s))}px solid ${accent}`, opacity: fade(2, 12) }}>
           <span style={{ display: 'block', transform: 'skewX(12deg)', fontSize: Math.round(28 * s), fontWeight: 800, letterSpacing: Math.round(10 * s), textTransform: 'uppercase', paddingLeft: Math.round(10 * s) }}>Full Time</span>
         </div>
 
-        {/* Teams and score */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'center', gap: Math.round(24 * s), width: '100%' }}>
-          {team(home, homeBadgeUrl, homeScorers, 4)}
-          <div style={{ alignSelf: 'flex-start', marginTop: Math.round(badge / 2 - 80 * s), transform: `scale(${1.4 - 0.4 * scorePop})`, opacity: Math.min(1, scorePop * 1.5) }}>
-            {finalScore ? (
-              <div style={{ transform: 'skewX(-12deg)', background: `linear-gradient(135deg, ${accent}, ${deep})`, padding: `${Math.round(10 * s)}px ${Math.round(36 * s)}px`, boxShadow: '0 14px 40px rgba(0,0,0,0.55)', border: `${Math.max(2, Math.round(3 * s))}px solid rgba(255,255,255,0.85)` }}>
-                <span style={{ display: 'block', transform: 'skewX(12deg)', fontSize: Math.round((tall ? 120 : 130) * s), fontWeight: 900, lineHeight: 1.05, letterSpacing: -2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', textShadow: '0 6px 20px rgba(0,0,0,0.35)' }}>{finalScore}</span>
+        {/* Teams and score (tall: score above the teams) */}
+        {(() => {
+          const scoreBlock = (
+            <div style={{ alignSelf: tall ? 'center' : 'flex-start', marginTop: tall ? 0 : Math.round(badge / 2 - 80 * s), transform: `scale(${1.4 - 0.4 * scorePop})`, opacity: Math.min(1, scorePop * 1.5) }}>
+              {finalScore ? (
+                <div style={{ transform: 'skewX(-12deg)', background: `linear-gradient(135deg, ${accent}, ${deep})`, padding: `${Math.round(10 * s)}px ${Math.round(36 * s)}px`, boxShadow: '0 14px 40px rgba(0,0,0,0.55)', border: `${Math.max(2, Math.round(3 * s))}px solid rgba(255,255,255,0.85)` }}>
+                  <span style={{ display: 'block', transform: 'skewX(12deg)', fontSize: Math.round((tall ? 150 : 130) * s), fontWeight: 900, lineHeight: 1.05, letterSpacing: -2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', textShadow: '0 6px 20px rgba(0,0,0,0.35)' }}>{finalScore}</span>
+                </div>
+              ) : (
+                <span style={{ fontSize: Math.round(110 * s), fontWeight: 900, fontStyle: 'italic' }}>VS</span>
+              )}
+            </div>
+          );
+          return tall ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: Math.round(40 * s), width: '100%' }}>
+              {scoreBlock}
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'center', gap: Math.round(20 * s), width: '100%' }}>
+                {team(home, homeBadgeUrl, homeScorers, 4)}
+                {team(away, awayBadgeUrl, awayScorers, 8)}
               </div>
-            ) : (
-              <span style={{ fontSize: Math.round(110 * s), fontWeight: 900, fontStyle: 'italic' }}>VS</span>
-            )}
-          </div>
-          {team(away, awayBadgeUrl, awayScorers, 8)}
-        </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'center', gap: Math.round(24 * s), width: '100%' }}>
+              {team(home, homeBadgeUrl, homeScorers, 4)}
+              {scoreBlock}
+              {team(away, awayBadgeUrl, awayScorers, 8)}
+            </div>
+          );
+        })()}
 
         {/* Official partners */}
         {n > 0 ? (
@@ -164,7 +182,7 @@ export const OutroCard: React.FC<OutroCardProps> = ({
       </AbsoluteFill>
 
       {credit && (
-        <div style={{ position: 'absolute', bottom: Math.round(24 * s), left: 0, right: 0, textAlign: 'center', fontSize: Math.round(20 * s), letterSpacing: Math.round(2 * s), color: 'rgba(255,255,255,0.4)' }}>
+        <div style={{ position: 'absolute', bottom: Math.round(24 * s) + safe.bottom, left: 0, right: 0, textAlign: 'center', fontSize: Math.round(20 * s), letterSpacing: Math.round(2 * s), color: 'rgba(255,255,255,0.4)' }}>
           Made with QuickCut
         </div>
       )}
