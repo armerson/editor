@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { luminance, mixWithWhite, readableAccent } from '../lib/cardColours';
+
+describe('card colours', () => {
+  it('measures luminance', () => {
+    expect(luminance('#000000')).toBe(0);
+    expect(luminance('#ffffff')).toBeCloseTo(1);
+    expect(luminance('rgba(1,2,3,1)')).toBeNull();
+  });
+
+  it('uses white on a club-colour background, where the club colour would vanish', () => {
+    expect(readableAccent('#244a9b', { style: 'colour', color: '#244a9b' })).toBe('#ffffff');
+  });
+
+  it('lightens a dark club colour on the dark card until it reads, and keeps its hue', () => {
+    const out = readableAccent('#244a9b');
+    expect(out).not.toBe('#244a9b');
+    expect(luminance(out)!).toBeGreaterThanOrEqual(0.2);
+    // Still blue: blue channel highest.
+    const n = parseInt(out.slice(1), 16);
+    expect(n & 255).toBeGreaterThan((n >> 16) & 255);
+  });
+
+  it('leaves a bright colour and anything not #rrggbb alone', () => {
+    expect(readableAccent('#facc15')).toBe('#facc15');
+    expect(readableAccent('rgba(99,102,241,0.9)')).toBe('rgba(99,102,241,0.9)');
+    expect(mixWithWhite('#000000', 0.5)).toBe('#808080');
+  });
+});

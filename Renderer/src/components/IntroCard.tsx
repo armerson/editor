@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, Img, useCurrentFrame, interpolate, spring, useVideoConfig } from 'remotion';
 import type { CardBackgroundData, IntroCardData } from '../types/reel';
+import { readableAccent } from '../lib/cardColours';
 import { CardBackground, hasCustomBackground } from './CardBackground';
 
 /** Frames for overall card fade-in / fade-out — dissolves into first clip. */
@@ -409,7 +410,7 @@ export const IntroCard: React.FC<IntroCardProps> = ({
               marginTop: Math.round(4 * s),
               padding: `${Math.round(8 * s)}px ${Math.round(24 * s)}px`,
               borderRadius: 999,
-              border: `${Math.max(2, Math.round(2.5 * s))}px solid ${accentColor || 'rgba(99,102,241,0.9)'}`,
+              border: `${Math.max(2, Math.round(2.5 * s))}px solid ${readableAccent(accentColor || 'rgba(99,102,241,0.9)', background)}`,
               background: 'rgba(255,255,255,0.06)',
               fontSize: Math.round(30 * s),
               fontWeight: 800,
@@ -432,7 +433,7 @@ export const IntroCard: React.FC<IntroCardProps> = ({
             fontWeight: 800,
             letterSpacing: Math.round(7 * s),
             textTransform: 'uppercase',
-            color: 'rgb(129,140,248)',
+            color: background?.style === 'colour' ? 'rgba(255,255,255,0.85)' : 'rgb(129,140,248)',
             marginTop: Math.round(6 * s),
           }}
         >

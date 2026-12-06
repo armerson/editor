@@ -7,6 +7,7 @@ import { AbsoluteFill, Img, interpolate, useCurrentFrame, useVideoConfig } from 
 import type { CardBackgroundData, LineupPlayer, LineupsCardData, MatchStatRow, MatchStatsCardData } from '../types/reel';
 import { CardBackground, hasCustomBackground } from './CardBackground';
 import { sheetName } from '../lib/lineupNames';
+import { readableAccent } from '../lib/cardColours';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const BG = '#0a0a0f';
@@ -63,6 +64,14 @@ const Backdrop: React.FC<{ bg?: CardBackgroundData }> = ({ bg }) =>
     <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 72% 55% at 50% 46%, rgba(99,102,241,0.10) 0%, rgba(59,130,246,0.04) 40%, transparent 70%)' }} />
   );
 
+/** Card heading: white and bold so it reads on any background, with a short rule in the club colour. */
+const CardTitle: React.FC<{ text: string; accent: string; px: (n: number) => number; s: number; style: React.CSSProperties }> = ({ text, accent, px, s, style }) => (
+  <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', ...style }}>
+    <div style={{ fontSize: px(36), fontWeight: 800, letterSpacing: Math.round(6 * s), color: '#fff', lineHeight: 1 }}>{text}</div>
+    <div style={{ marginTop: px(12), width: px(72), height: Math.max(3, px(5)), borderRadius: px(3), background: accent }} />
+  </div>
+);
+
 const ellipsis: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 
 /** Starters, then anyone after the first 11 as substitutes. */
@@ -74,7 +83,7 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   home, away, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames, background,
 }) => {
   const { width, height, px, opacity, fadeUp, s } = useCard(durationFrames);
-  const accent = accentColor || ACCENT;
+  const accent = readableAccent(accentColor || ACCENT, background);
   const h = splitSquad(home);
   const a = splitSquad(away);
   const rows = Math.max(h.starters.length, a.starters.length, 1);
@@ -88,7 +97,7 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   const colW = (width - pad.x * 2 - px(40)) / 2;
   // Space left for the starters after the title, header and subs, in px.
   const subsH = hasSubs ? px(120) : 0;
-  const listSpace = height - pad.y * 2 - px(26 + 28) - headerH - px(18) - subsH;
+  const listSpace = height - pad.y * 2 - px(36 + 17 + 28) - headerH - px(18) - subsH;
   const rowH = Math.max(px(30), Math.min(px(84), Math.floor(listSpace / rows)));
   // Names are "A. Surname"; about 13 characters' width must fit the column.
   const font = Math.min(Math.round(rowH * 0.5), Math.round(colW / 13));
@@ -139,7 +148,7 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   return (
     <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${pad.y}px ${pad.x}px`, overflow: 'hidden', justifyContent: 'center' }}>
       <Backdrop bg={background} />
-      <div style={{ position: 'relative', textAlign: 'center', fontSize: px(26), fontWeight: 800, letterSpacing: Math.round(8 * s), color: accent, ...fadeUp(0) }}>LINE-UPS</div>
+      <CardTitle text="LINE-UPS" accent={accent} px={px} s={s} style={fadeUp(0)} />
       <div style={{ position: 'relative', display: 'flex', gap: px(40), marginTop: px(28), minHeight: 0 }}>
         {column('home', homeTeam, homeBadgeUrl, h, 3)}
         <div style={{ width: 1, background: 'linear-gradient(180deg, transparent, rgba(255,255,255,0.14), transparent)' }} />
@@ -160,7 +169,7 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
   rows, source, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames, background,
 }) => {
   const { frame, height, px, opacity, fadeUp, s } = useCard(durationFrames);
-  const accent = accentColor || ACCENT;
+  const accent = readableAccent(accentColor || ACCENT, background);
   const shown = rows.slice(0, 10);
   const listSpace = height - px(100) - px(220) - (source ? px(40) : 0);
   const rowH = Math.max(px(56), Math.min(px(96), Math.floor(listSpace / Math.max(shown.length, 1))));
@@ -184,7 +193,7 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
             <div style={{ width: `${share * 100 * grow}%`, background: accent, borderRadius: px(6) }} />
           </div>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-start', background: 'rgba(255,255,255,0.07)', borderRadius: px(6), overflow: 'hidden' }}>
-            <div style={{ width: `${(1 - share) * 100 * grow}%`, background: 'rgba(255,255,255,0.75)', borderRadius: px(6) }} />
+            <div style={{ width: `${(1 - share) * 100 * grow}%`, background: background?.style === 'colour' ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.75)', borderRadius: px(6) }} />
           </div>
         </div>
       </div>
@@ -195,15 +204,15 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
     <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${px(50)}px ${px(60)}px`, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
       <Backdrop bg={background} />
       <div style={{ position: 'relative', width: '100%', maxWidth: px(1100), display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <div style={{ textAlign: 'center', fontSize: px(26), fontWeight: 800, letterSpacing: Math.round(8 * s), color: accent, ...fadeUp(0) }}>MATCH STATS</div>
+        <CardTitle text="MATCH STATS" accent={accent} px={px} s={s} style={fadeUp(0)} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: px(24), marginBottom: px(20), ...fadeUp(4) }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: px(16), minWidth: 0, flex: 1 }}>
-            <Badge src={homeBadgeUrl} size={px(84)} name={homeTeam} />
+            <Badge src={homeBadgeUrl} size={px(84)} name={homeTeam} framed />
             <span style={{ ...ellipsis, fontSize: px(32), fontWeight: 800, textTransform: 'uppercase' }}>{homeTeam}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: px(16), minWidth: 0, flex: 1 }}>
             <span style={{ ...ellipsis, fontSize: px(32), fontWeight: 800, textTransform: 'uppercase', textAlign: 'right' }}>{awayTeam}</span>
-            <Badge src={awayBadgeUrl} size={px(84)} name={awayTeam} />
+            <Badge src={awayBadgeUrl} size={px(84)} name={awayTeam} framed />
           </div>
         </div>
         <div>{shown.map(row)}</div>
