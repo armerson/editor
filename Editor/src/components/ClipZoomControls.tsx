@@ -11,12 +11,14 @@ type Props = {
   onChange: (zoom: ClipZoom | undefined) => void
   /** Tick-box text; defaults to the clip's own zoom. */
   label?: string
+  /** The clip's framing as CSS object-position, so the frames show what the video will. */
+  objectPosition?: string
 }
 
 const DEFAULT_ZOOM: ClipZoom = { scale: 1.8, x: 0.5, y: 0.5 }
 
 /** Zoom on part of a highlight clip: how far, where (tap the frame), and whether it eases in. */
-export function ClipZoomControls({ zoom, thumbnail, aspectClass, onChange, label = "Zoom in on this clip" }: Props) {
+export function ClipZoomControls({ zoom, thumbnail, aspectClass, onChange, label = "Zoom in on this clip", objectPosition }: Props) {
   const on = isClipZoomed(zoom)
   const z = on ? zoom : DEFAULT_ZOOM
   const view = clipZoomView(z)
@@ -50,7 +52,7 @@ export function ClipZoomControls({ zoom, thumbnail, aspectClass, onChange, label
               <div role="button" tabIndex={0} aria-label={`${label}: choose where`} onPointerDown={pick}
                 onPointerMove={(e) => { if (e.buttons) pick(e) }}
                 className={`relative w-full touch-none cursor-crosshair overflow-hidden rounded-md border border-neutral-700 bg-black ${aspectClass}`}>
-                {thumbnail && <img src={thumbnail} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-60" />}
+                {thumbnail && <img src={thumbnail} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-60" style={{ objectPosition }} />}
                 <div className="pointer-events-none absolute border-2 border-yellow-400 shadow-[0_0_0_999px_rgba(0,0,0,0.45)]"
                   style={{ left: `${view.left * 100}%`, top: `${view.top * 100}%`, width: `${view.width * 100}%`, height: `${view.height * 100}%` }} />
               </div>
@@ -58,7 +60,7 @@ export function ClipZoomControls({ zoom, thumbnail, aspectClass, onChange, label
             <div>
               <p className="mb-1 text-[11px] text-neutral-500">In the video</p>
               <div className={`relative w-full overflow-hidden rounded-md border border-neutral-700 bg-black ${aspectClass}`}>
-                {thumbnail && <img src={thumbnail} alt="Zoomed view" draggable={false} className="absolute max-w-none object-cover" style={clipZoomBox({ ...z, mode: undefined })} />}
+                {thumbnail && <img src={thumbnail} alt="Zoomed view" draggable={false} className="absolute max-w-none object-cover" style={{ ...clipZoomBox({ ...z, mode: undefined }), objectPosition }} />}
               </div>
             </div>
           </div>

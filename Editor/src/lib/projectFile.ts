@@ -1,5 +1,6 @@
 // Turning the editor's state into the saved / rendered project JSON, and back.
 import { isClipZoomed } from "../../../Renderer/src/lib/clipZoom"
+import { cleanFraming, cleanSourceAspect } from "../../../Renderer/src/lib/clipFraming"
 import { cleanClipVolume, cleanMutedMoments } from "../../../Renderer/src/lib/clipAudio"
 import type { ProjectJson } from "../../../Renderer/src/data/projectAdapter"
 import type { AspectRatioPreset, CardBackgroundState, Clip, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "../types"
@@ -103,6 +104,8 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
       muteAudio: c.muteAudio ?? false,
       ...(isClipZoomed(c.zoom) ? { zoom: c.zoom } : {}),
       ...(isClipZoomed(c.replayZoom) ? { replayZoom: c.replayZoom } : {}),
+      ...(cleanFraming(c.framing) ? { framing: cleanFraming(c.framing) } : {}),
+      ...(cleanSourceAspect(c.sourceAspect) ? { sourceAspect: cleanSourceAspect(c.sourceAspect) } : {}),
       ...(cleanClipVolume(c.volume) !== undefined ? { volume: cleanClipVolume(c.volume) } : {}),
       ...(cleanMutedMoments(c.mutedMoments) ? { mutedMoments: cleanMutedMoments(c.mutedMoments) } : {}),
       ...(remoteOf(c) ? { src: unwrapProxyUrl(remoteOf(c)!) } : {}),

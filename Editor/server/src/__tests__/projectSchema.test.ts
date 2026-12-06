@@ -31,7 +31,7 @@ describe("project schema", () => {
   })
 
   it("keeps a clip's volume, muted moments and replay zoom", () => {
-    const extra = { volume: 0.3, mutedMoments: [{ start: 1, end: 2 }], replayZoom: { scale: 1.5, x: 0.5, y: 0.5 } }
+    const extra = { volume: 0.3, mutedMoments: [{ start: 1, end: 2 }], replayZoom: { scale: 1.5, x: 0.5, y: 0.5 }, framing: { x: 0.1, y: 0.5 }, sourceAspect: 1.78 }
     expect(ProjectSchema.parse({ ...base, clips: [{ ...base.clips[0], ...extra }] }).clips[0]).toMatchObject(extra)
     expect(ProjectSchema.safeParse({ ...base, clips: [{ ...base.clips[0], volume: 2 }] }).success).toBe(false)
   })

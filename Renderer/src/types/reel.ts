@@ -75,11 +75,18 @@ export type ClipData = {
   zoom?: ClipZoom;
   /** Zoom for this clip's goal replays; without it a replay holds `zoom`. */
   replayZoom?: ClipZoom;
+  /** Where the clip sits when the reel's shape crops it (lib/clipFraming.ts). */
+  framing?: ClipFraming;
+  /** The clip's own width ÷ height, needed to place it by `framing`. */
+  sourceAspect?: number;
   /** The clip's own sound, 0–1 (default 1). See lib/clipAudio.ts. */
   volume?: number;
   /** Moments silenced in the clip's sound, e.g. a swear word. */
   mutedMoments?: MutedMoment[];
 };
+
+/** 0–1 across (x) and down (y): which part of a cropped clip shows; 0.5 is the middle. */
+export type ClipFraming = { x: number; y: number };
 
 /** A silenced stretch of a clip's sound, in seconds of the clip's video. */
 export type MutedMoment = { start: number; end: number };

@@ -37,6 +37,9 @@ export const ProjectSchema = z.object({
             mode: z.literal("push").optional(),
           })
           .optional(),
+        /** Which part of a cropped clip shows (0–1), and the clip's width ÷ height. */
+        framing: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+        sourceAspect: z.number().positive().max(10).optional(),
         /** The clip's own sound 0–1, and moments silenced (seconds in its video). */
         volume: z.number().min(0).max(1).optional(),
         mutedMoments: z.array(z.object({ start: z.number().min(0), end: z.number().min(0) })).max(50).optional(),

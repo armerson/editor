@@ -4,6 +4,8 @@ import { MoreOptions } from "./ui"
 import { inputClass } from "./uiClasses"
 import { ClipZoomControls } from "./ClipZoomControls"
 import { ClipSoundControls } from "./ClipSoundControls"
+import { ClipFramingControls } from "./ClipFramingControls"
+import { framingObjectPosition } from "../../../Renderer/src/lib/clipFraming"
 
 type Props = {
   clip: Clip
@@ -18,6 +20,8 @@ type Props = {
   onListen: (time: number) => void
   /** Whether a goal in this clip is set to replay. */
   hasReplay: boolean
+  /** The reel's width ÷ height (for framing a cropped clip). */
+  frameAspect: number
 }
 
 const ROLE_STYLE: Record<ClipRole, string> = {
@@ -27,7 +31,7 @@ const ROLE_STYLE: Record<ClipRole, string> = {
 }
 
 /** The selected clip: the everyday options, with the rest folded away. */
-export function ClipSettingsPanel({ clip, goalCount, onUpdate, onDelete, aspectClass, currentTime, onListen, hasReplay }: Props) {
+export function ClipSettingsPanel({ clip, goalCount, onUpdate, onDelete, aspectClass, currentTime, onListen, hasReplay, frameAspect }: Props) {
   const isNormal = !clip.role || clip.role === "normal"
   return (
     <div className="rounded-xl border border-neutral-800 bg-neutral-900 p-4">
@@ -52,13 +56,19 @@ export function ClipSettingsPanel({ clip, goalCount, onUpdate, onDelete, aspectC
             onVolume={(volume) => onUpdate({ volume })} onMoments={(mutedMoments) => onUpdate({ mutedMoments })} onListen={onListen} />
         </div>
       )}
+      {clip.sourceAspect && Math.abs(clip.sourceAspect - frameAspect) > 0.04 && (
+        <div className="mt-2 border-t border-neutral-800 pt-2">
+          <ClipFramingControls framing={clip.framing} sourceAspect={clip.sourceAspect} frameAspect={frameAspect} thumbnail={clip.thumbnail}
+            aspectClass={aspectClass} onChange={(framing) => onUpdate({ framing })} />
+        </div>
+      )}
       <div className="mt-2 border-t border-neutral-800 pt-2">
-        <ClipZoomControls zoom={clip.zoom} thumbnail={clip.thumbnail} aspectClass={aspectClass} onChange={(zoom) => onUpdate({ zoom })} />
+        <ClipZoomControls zoom={clip.zoom} thumbnail={clip.thumbnail} aspectClass={aspectClass} onChange={(zoom) => onUpdate({ zoom })} objectPosition={framingObjectPosition(clip.framing)} />
       </div>
       {hasReplay && isNormal && (
         <div className="mt-2 border-t border-neutral-800 pt-2">
           <ClipZoomControls label="Zoom in on the goal replay" zoom={clip.replayZoom} thumbnail={clip.thumbnail} aspectClass={aspectClass}
-            onChange={(replayZoom) => onUpdate({ replayZoom })} />
+            onChange={(replayZoom) => onUpdate({ replayZoom })} objectPosition={framingObjectPosition(clip.framing)} />
         </div>
       )}
 

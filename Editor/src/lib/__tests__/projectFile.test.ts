@@ -65,7 +65,7 @@ describe("clip zoom", () => {
 
 describe("clip sound and replay zoom", () => {
   it("saves volume, muted moments and replay zoom, and the renderer reads them", () => {
-    const extra = { volume: 0.4, mutedMoments: [{ start: 3, end: 4 }], replayZoom: { scale: 2, x: 0.6, y: 0.4 } }
+    const extra = { volume: 0.4, mutedMoments: [{ start: 3, end: 4 }], replayZoom: { scale: 2, x: 0.6, y: 0.4 }, framing: { x: 0.2, y: 0.5 }, sourceAspect: 16 / 9 }
     const s = state({ clips: [{ ...state().clips[0], ...extra }] })
     const snap = buildProjectSnapshot(s)
     expect(snap.clips[0]).toMatchObject(extra)

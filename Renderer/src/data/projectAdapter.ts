@@ -5,6 +5,7 @@
  */
 
 import { cleanClipZoom } from "../lib/clipZoom"
+import { cleanFraming, cleanSourceAspect } from "../lib/clipFraming"
 import { cleanClipVolume, cleanMutedMoments } from "../lib/clipAudio"
 import type {
   HighlightReelData,
@@ -55,6 +56,8 @@ export type ProjectClip = {
   /** Zoom on part of the picture; cleaned by cleanClipZoom. */
   zoom?: unknown
   replayZoom?: unknown
+  framing?: unknown
+  sourceAspect?: unknown
   /** The clip's sound 0–1 and silenced moments; cleaned by lib/clipAudio. */
   volume?: unknown
   mutedMoments?: unknown
@@ -240,6 +243,8 @@ export function projectJsonToHighlightReelData(
       muteAudio: typeof pc.muteAudio === "boolean" ? pc.muteAudio : false,
       ...(cleanClipZoom(pc.zoom) ? { zoom: cleanClipZoom(pc.zoom) } : {}),
       ...(cleanClipZoom(pc.replayZoom) ? { replayZoom: cleanClipZoom(pc.replayZoom) } : {}),
+      ...(cleanFraming(pc.framing) ? { framing: cleanFraming(pc.framing) } : {}),
+      ...(cleanSourceAspect(pc.sourceAspect) ? { sourceAspect: cleanSourceAspect(pc.sourceAspect) } : {}),
       ...(cleanClipVolume(pc.volume) !== undefined ? { volume: cleanClipVolume(pc.volume) } : {}),
       ...(cleanMutedMoments(pc.mutedMoments) ? { mutedMoments: cleanMutedMoments(pc.mutedMoments) } : {}),
     })

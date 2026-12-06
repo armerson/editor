@@ -49,6 +49,7 @@ import { promotionFor } from "./lib/promotions"
 import { imageFileToDataUrl, shrinkImageUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 import { cleanClipZoom, clipZoomBox } from "../../Renderer/src/lib/clipZoom"
+import { cleanFraming, cleanSourceAspect, framingObjectPosition } from "../../Renderer/src/lib/clipFraming"
 import { cleanClipVolume, cleanMutedMoments, isMutedAt } from "../../Renderer/src/lib/clipAudio"
 
 // Storage keys are unchanged from QuickCut 1 so saved projects still load.
@@ -232,6 +233,8 @@ export default function App({ active = true }: { active?: boolean }) {
       muteAudio: c.muteAudio ?? false,
       zoom: cleanClipZoom(c.zoom),
       replayZoom: cleanClipZoom(c.replayZoom),
+      framing: cleanFraming(c.framing),
+      sourceAspect: cleanSourceAspect(c.sourceAspect),
       volume: cleanClipVolume(c.volume),
       mutedMoments: cleanMutedMoments(c.mutedMoments),
     })))
@@ -500,8 +503,9 @@ export default function App({ active = true }: { active?: boolean }) {
     const clip = clips.find((c) => c.id === clipId)
     if (!clip) return
     let duration = clip.duration
-    try { duration = (await readVideoFile(file)).duration } catch { /* keep the saved length */ }
-    setClips((prev) => prev.map((c) => (c.id === clipId ? { ...c, url: URL.createObjectURL(file) } : c)))
+    let aspect = clip.sourceAspect
+    try { const read = await readVideoFile(file); duration = read.duration; aspect = read.aspect ?? aspect } catch { /* keep the saved details */ }
+    setClips((prev) => prev.map((c) => (c.id === clipId ? { ...c, url: URL.createObjectURL(file), ...(aspect ? { sourceAspect: aspect } : {}) } : c)))
     keepOnDevice(clipId, file)
     toast(Math.abs(duration - clip.duration) > 1
       ? `Video put back on ${clip.name}, but it's a different length: check the trim`
@@ -522,12 +526,12 @@ export default function App({ active = true }: { active?: boolean }) {
     setImporting({ done: 0, total: files.length })
     let done = 0
     const newClips = await mapLimit(files, importConcurrency(), async (file): Promise<Clip> => {
-      const { thumbnail, duration } = await readVideoFile(file)
+      const { thumbnail, duration, aspect } = await readVideoFile(file)
       const id = crypto.randomUUID()
       keepOnDevice(id, file)
       setImporting({ done: ++done, total: files.length })
       const d = Math.max(0, duration)
-      return { id, name: file.name, url: URL.createObjectURL(file), thumbnail, duration: d, trimStart: 0, trimEnd: d, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true, role: "normal", muteAudio: false }
+      return { id, name: file.name, url: URL.createObjectURL(file), thumbnail, duration: d, trimStart: 0, trimEnd: d, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true, role: "normal", muteAudio: false, ...(aspect ? { sourceAspect: aspect } : {}) }
     })
     setClips((prev) => [...prev, ...newClips])
     setSelectedClipId((id) => id ?? newClips[0]?.id ?? null)
@@ -1008,7 +1012,13 @@ export default function App({ active = true }: { active?: boolean }) {
                   controls={active && !!selectedClip?.url && !isPlayingReel}
                   muted={!active || !selectedClip || clipMuted(selectedClip)}
                   className="absolute inset-0 h-full w-full object-cover"
-                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear" }}
+                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear", objectPosition: active && selectedClip ? framingObjectPosition(selectedClip.framing) : undefined }}
+                  onLoadedMetadata={(e) => {
+                    // Clips added before their shape was recorded learn it here (framing needs it).
+                    const v = e.currentTarget
+                    const c = clips.find((x) => x.url && x.url === v.currentSrc)
+                    if (c && !c.sourceAspect && v.videoWidth && v.videoHeight) updateClip(c.id, { sourceAspect: v.videoWidth / v.videoHeight })
+                  }}
                   onTimeUpdate={() => { if (activePrimaryRef.current === isPrimary) handleVideoTimeUpdate() }}
                   onError={(e) => {
                     if (activePrimaryRef.current !== isPrimary || !e.currentTarget.getAttribute("src")) return
@@ -1093,6 +1103,7 @@ export default function App({ active = true }: { active?: boolean }) {
                 <ClipSettingsPanel clip={settingsClip} goalCount={goals.filter((g) => g.clipId === settingsClip.id).length}
                   onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)}
                   aspectClass={ASPECT_RATIO_CLASS[aspectRatio]}
+                  frameAspect={aspectRatio === "vertical" ? 9 / 16 : aspectRatio === "square" ? 1 : 16 / 9}
                   currentTime={!isPlayingReel && selectedClip && !selectedClip.replayOf && selectedClip.id === settingsClip.id ? videoCurrentTime : null}
                   onListen={(t) => listenFrom(settingsClip, t)}
                   hasReplay={goals.some((g) => g.clipId === settingsClip.id && g.replay)} />

@@ -7,11 +7,12 @@ export function revokeIfBlobUrl(url?: string | null) {
 }
 
 /** A small JPEG thumbnail and the duration of a video file. */
-export function readVideoFile(file: File): Promise<{ thumbnail: string; duration: number }> {
+export function readVideoFile(file: File): Promise<{ thumbnail: string; duration: number; aspect?: number }> {
   return new Promise((resolve) => {
     const video = document.createElement("video")
     const url = URL.createObjectURL(file)
     let duration = 0
+    let aspect: number | undefined
     let settled = false
     const done = (thumbnail: string) => {
       if (settled) return
@@ -20,13 +21,14 @@ export function readVideoFile(file: File): Promise<{ thumbnail: string; duration
       video.removeAttribute("src")
       video.load()
       URL.revokeObjectURL(url)
-      resolve({ thumbnail, duration })
+      resolve({ thumbnail, duration, aspect })
     }
     video.muted = true
     video.playsInline = true
     video.preload = "metadata"
     video.onloadedmetadata = () => {
       duration = Number.isFinite(video.duration) ? video.duration : 0
+      if (video.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight
       video.currentTime = Math.min(1, Math.max(0.1, video.duration / 4 || 0.1))
     }
     video.onseeked = () => {

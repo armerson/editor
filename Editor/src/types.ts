@@ -1,4 +1,4 @@
-import type { CardBackgroundStyle, ClipZoom, MutedMoment, ScoreboardStyle } from "../../Renderer/src/types/reel"
+import type { CardBackgroundStyle, ClipFraming, ClipZoom, MutedMoment, ScoreboardStyle } from "../../Renderer/src/types/reel"
 
 /** Background behind the intro, line-ups, stats and outro cards. */
 export type CardBackgroundState = {
@@ -81,6 +81,9 @@ export type Clip = {
   zoom?: ClipZoom
   /** Zoom for this clip's goal replays; without it a replay holds `zoom`. */
   replayZoom?: ClipZoom
+  /** Which part shows when the reel's shape crops the clip; and the clip's width ÷ height. */
+  framing?: ClipFraming
+  sourceAspect?: number
   /** The clip's own sound 0–1 (default 1), and moments silenced in it. */
   volume?: number
   mutedMoments?: MutedMoment[]
@@ -110,6 +113,8 @@ export type ProjectData = {
     muteAudio?: boolean
     zoom?: ClipZoom
     replayZoom?: ClipZoom
+    framing?: ClipFraming
+    sourceAspect?: number
     volume?: number
     mutedMoments?: MutedMoment[]
     src?: string

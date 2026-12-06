@@ -1,9 +1,10 @@
 import React from 'react';
-import { AbsoluteFill, OffthreadVideo, useCurrentFrame, interpolate } from 'remotion';
+import { AbsoluteFill, OffthreadVideo, useCurrentFrame, useVideoConfig, interpolate } from 'remotion';
 import { Video as BrowserVideo } from '@remotion/media';
 import type { ClipData } from '../types/reel';
 import { clipZoomBox } from '../lib/clipZoom';
 import { clipVolumeAt } from '../lib/clipAudio';
+import { framingBox } from '../lib/clipFraming';
 
 /** Number of frames for fade-in at clip start and fade-out at clip end. */
 const TRANSITION_FRAMES = 15; // 0.5 s at 30 fps
@@ -53,8 +54,11 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
   zoom,
   volume,
   mutedMoments,
+  framing,
+  sourceAspect,
 }) => {
   const frame = useCurrentFrame();
+  const { width: frameW, height: frameH } = useVideoConfig();
   const trimBeforeFrames = Math.round(trimStart * fps);
   const trimAfterFrames = trimEnd != null ? Math.round(trimEnd * fps) : undefined;
 
@@ -109,10 +113,15 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
 
   // Zoom enlarges and shifts the video only; the REPLAY badge stays put.
   const zoomBox = clipZoomBox(zoom, durationFrames > 1 ? frame / (durationFrames - 1) : 1);
+  // Framing: the clip at its own shape, slid so the chosen part is in shot
+  // (the video makers centre a cropped clip and can't be told otherwise).
+  const frameBox = framingBox(framing, sourceAspect, frameW / frameH);
+  const placed = (video: React.ReactNode) =>
+    frameBox ? <div style={{ position: 'absolute', ...frameBox }}>{video}</div> : video;
   const zoomLayer = (video: React.ReactNode) =>
-    zoomBox ? (
+    zoomBox || frameBox ? (
       <AbsoluteFill style={{ overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', ...zoomBox }}>{video}</div>
+        {zoomBox ? <div style={{ position: 'absolute', ...zoomBox }}>{placed(video)}</div> : placed(video)}
       </AbsoluteFill>
     ) : video;
 
