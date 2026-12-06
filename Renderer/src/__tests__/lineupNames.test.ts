@@ -28,3 +28,26 @@ describe('line-up card names', () => {
     expect(sheetName('')).toBe('');
   });
 });
+
+describe('card team names', () => {
+  it('drops a trailing FC, and only that', async () => {
+    const { cardTeamName } = await import('../lib/lineupNames');
+    expect(cardTeamName('Ambassadors FC')).toBe('Ambassadors');
+    expect(cardTeamName('Glenavy F.C.')).toBe('Glenavy');
+    expect(cardTeamName('Bessbrook United')).toBe('Bessbrook United');
+    expect(cardTeamName('FC')).toBe('FC');
+    expect(cardTeamName('FC United of Manchester')).toBe('FC United of Manchester');
+    expect(cardTeamName(undefined)).toBe('');
+  });
+});
+
+describe('outro scorers', () => {
+  it('groups each side by scorer, counts braces, skips unnamed goals', async () => {
+    const { scorersBySide } = await import('../lib/lineupNames');
+    expect(scorersBySide([
+      { side: 'home', scorerName: 'J. Calvert' }, { side: 'away', scorerName: 'C. Ruddy' },
+      { side: 'home', scorerName: 'j. calvert ' }, { side: 'home', scorerName: 'Unknown' }, { side: 'home' },
+    ])).toEqual({ home: ['J. Calvert ×2'], away: ['C. Ruddy'] });
+    expect(scorersBySide(undefined)).toEqual({ home: [], away: [] });
+  });
+});

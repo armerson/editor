@@ -6,8 +6,9 @@ import React from 'react';
 import { AbsoluteFill, Img, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { CardBackgroundData, LineupPlayer, LineupsCardData, MatchStatRow, MatchStatsCardData } from '../types/reel';
 import { CardBackground, hasCustomBackground } from './CardBackground';
-import { sheetName } from '../lib/lineupNames';
+import { cardTeamName, sheetName } from '../lib/lineupNames';
 import { readableAccent } from '../lib/cardColours';
+import { BadgeImage } from './BadgeImage';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const BG = '#0a0a0f';
@@ -43,11 +44,8 @@ function useCard(durationFrames: number) {
 
 function Badge({ src, size, name, framed = false }: { src?: string; size: number; name?: string; framed?: boolean }) {
   // `framed`: the intro card's circle, so a badge on a white square shows as a clean disc.
-  if (src) return (
-    <Img src={src} delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS} style={{
-      width: size, height: size, objectFit: 'contain', flexShrink: 0,
-      ...(framed ? { borderRadius: '50%', background: 'rgba(255,255,255,0.03)', boxShadow: '0 6px 24px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.12)' } : {}),
-    }} />
+  if (src) return framed ? <BadgeImage src={src} size={size} /> : (
+    <Img src={src} delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS} style={{ width: size, height: size, objectFit: 'contain', flexShrink: 0 }} />
   );
   const initials = (name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
   return (
@@ -153,9 +151,9 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
       <Backdrop bg={background} />
       <CardTitle text="LINE-UPS" accent={accent} px={px} s={s} style={fadeUp(0)} />
       <div style={{ position: 'relative', display: 'flex', gap: px(40), marginTop: px(28), minHeight: 0 }}>
-        {column('home', homeTeam, homeBadgeUrl, h, 3)}
+        {column('home', cardTeamName(homeTeam), homeBadgeUrl, h, 3)}
         <div style={{ width: 1, background: 'linear-gradient(180deg, transparent, rgba(255,255,255,0.14), transparent)' }} />
-        {column('away', awayTeam, awayBadgeUrl, a, 7)}
+        {column('away', cardTeamName(awayTeam), awayBadgeUrl, a, 7)}
       </div>
     </AbsoluteFill>
   );
@@ -211,10 +209,10 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: px(24), marginBottom: px(20), ...fadeUp(4) }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: px(16), minWidth: 0, flex: 1 }}>
             <Badge src={homeBadgeUrl} size={px(84)} name={homeTeam} framed />
-            <span style={{ ...ellipsis, fontSize: px(32), fontWeight: 800, textTransform: 'uppercase' }}>{homeTeam}</span>
+            <span style={{ ...ellipsis, fontSize: px(32), fontWeight: 800, textTransform: 'uppercase' }}>{cardTeamName(homeTeam)}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: px(16), minWidth: 0, flex: 1 }}>
-            <span style={{ ...ellipsis, fontSize: px(32), fontWeight: 800, textTransform: 'uppercase', textAlign: 'right' }}>{awayTeam}</span>
+            <span style={{ ...ellipsis, fontSize: px(32), fontWeight: 800, textTransform: 'uppercase', textAlign: 'right' }}>{cardTeamName(awayTeam)}</span>
             <Badge src={awayBadgeUrl} size={px(84)} name={awayTeam} framed />
           </div>
         </div>

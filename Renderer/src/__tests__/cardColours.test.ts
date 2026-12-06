@@ -27,3 +27,15 @@ describe('card colours', () => {
     expect(mixWithWhite('#000000', 0.5)).toBe('#808080');
   });
 });
+
+describe('badge shape', () => {
+  it('cuts a badge on a light square to a circle, shows a cut-out badge whole', async () => {
+    const { shapeFromCorners } = await import('../components/BadgeImage');
+    const white: [number, number, number, number] = [255, 255, 255, 255];
+    const clear: [number, number, number, number] = [0, 0, 0, 0];
+    expect(shapeFromCorners([white, white, white, white])).toBe('circle');
+    expect(shapeFromCorners([clear, clear, clear, clear])).toBe('free');
+    expect(shapeFromCorners([white, clear, white, white])).toBe('free');
+    expect(shapeFromCorners([[30, 60, 150, 255], [30, 60, 150, 255], [30, 60, 150, 255], [30, 60, 150, 255]])).toBe('free');
+  });
+});

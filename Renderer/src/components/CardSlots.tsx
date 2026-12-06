@@ -8,10 +8,11 @@ import type { HighlightReelData } from '../types/reel';
 import { IntroCard } from './IntroCard';
 import { OutroCard } from './OutroCard';
 import { LineupsCard, StatsCard } from './MatchCards';
+import { scorersBySide } from '../lib/lineupNames';
 
 const frames = (seconds: number | undefined, fps: number) => (seconds && seconds > 0 ? Math.ceil(seconds * fps) : 0);
 
-type SlotData = Pick<HighlightReelData, 'intro' | 'outro' | 'lineups' | 'stats' | 'scoreboard' | 'credit' | 'cardBackground'>;
+type SlotData = Pick<HighlightReelData, 'intro' | 'outro' | 'lineups' | 'stats' | 'scoreboard' | 'credit' | 'cardBackground' | 'goals'>;
 
 /** Frame lengths of each card, and of the two slots. Cards with nothing to show take no time. */
 export function cardFrames(data: Partial<SlotData>, fps: number) {
@@ -75,6 +76,9 @@ export const OutroSlot: React.FC<{ data: SlotData; fps: number }> = ({ data, fps
             homeBadgeUrl={data.intro?.homeBadgeUrl ?? data.intro?.imageUrl}
             awayBadgeUrl={data.intro?.awayBadgeUrl}
             credit={data.credit}
+            accentColor={data.scoreboard?.accentColor}
+            homeScorers={scorersBySide(data.goals).home}
+            awayScorers={scorersBySide(data.goals).away}
           />
         </Sequence>
       )}

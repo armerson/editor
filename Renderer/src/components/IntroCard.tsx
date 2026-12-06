@@ -1,7 +1,9 @@
 import React from 'react';
-import { AbsoluteFill, Img, useCurrentFrame, interpolate, spring, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Easing, Img, useCurrentFrame, interpolate, spring, useVideoConfig } from 'remotion';
 import type { CardBackgroundData, IntroCardData } from '../types/reel';
 import { readableAccent } from '../lib/cardColours';
+import { cardTeamName } from '../lib/lineupNames';
+import { BadgeImage } from './BadgeImage';
 import { CardBackground, hasCustomBackground } from './CardBackground';
 
 /** Frames for overall card fade-in / fade-out — dissolves into first clip. */
@@ -31,6 +33,12 @@ type IntroCardProps = IntroCardData & {
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** #rrggbb mixed towards black by `t` (0–1). */
+function shade(hex: string, t: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return '#' + [16, 8, 0].map((sh) => Math.round(((n >> sh) & 255) * (1 - t)).toString(16).padStart(2, '0')).join('');
+}
 
 function easeOpacity(frame: number, from: number, to: number): number {
   return interpolate(frame, [from, to], [0, 1], {
@@ -195,275 +203,129 @@ export const IntroCard: React.FC<IntroCardProps> = ({
     ageGroup = metaParts[2] ?? '';
   }
 
+  // ── Broadcast look ────────────────────────────────────────────────────────
+  // A club-colour panel cut on a diagonal (skewed, not clip-path, so the
+  // device video maker draws it), badges with a glow, a bold VS, a header and
+  // a lower-third bar. Landscape and square split left/right; vertical splits
+  // top/bottom.
+  const accent = accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : '#3b4fd8';
+  const deep = shade(accent, 0.45);
+  const tall = height > width * 1.3;
+  const photo = background?.style === 'photo' && hasCustomBackground(background);
+  const ease = { extrapolateLeft: 'clamp' as const, extrapolateRight: 'clamp' as const, easing: Easing.out(Easing.cubic) };
+  const slideIn = interpolate(animFrame, [0, 16], [1, 0], ease);
+  const pop = (delay: number) => spring({ frame: Math.max(0, animFrame - delay), fps: fpsProp, config: { damping: 14, stiffness: 170, mass: 0.8 } });
+  const homePop = pop(6);
+  const awayPop = pop(10);
+  const vsPop = pop(16);
+  const headerIn = easeOpacity(animFrame, 4, 16);
+  const namesIn = easeOpacity(animFrame, 16, 28);
+  const barIn = interpolate(animFrame, [22, 36], [1, 0], ease);
+  const sweep = interpolate(animFrame, [12, 70], [-60, 260], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+
+  const badgeSize = Math.round(tall ? 400 * s : Math.min(380 * s, (width - 360 * s) / 2 * 0.82));
+  // Names fit their column: the longest word must fit on one line.
+  // Each team's column: what's left beside the VS (side by side), or most of the width (stacked).
+  const columnPx = tall ? width * 0.9 : (width - 120 * s - 240 * s) / 2;
+  const fitName = (name: string) => {
+    const longest = Math.max(4, ...name.split(/\s+/).map((w) => w.length));
+    return Math.round(Math.min((tall ? 50 : 48) * s, columnPx / (longest * 0.88)));
+  };
+  const font = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+  const badge = (url: string | null, name: string, popAmount: number) => (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: Math.round(22 * s), width: Math.round(columnPx), flexShrink: 0 }}>
+      <div style={{ transform: `scale(${0.6 + 0.4 * popAmount})`, opacity: Math.min(1, popAmount * 1.4) }}>
+        {url ? (
+          <BadgeImage src={url} size={badgeSize} glow />
+        ) : (
+          <BadgePlaceholder label={name || 'Away'} scale={1} opacity={1} sizePx={badgeSize} />
+        )}
+      </div>
+      <span style={{
+        fontFamily: font, fontSize: fitName(name), fontWeight: 900, letterSpacing: Math.round(1.5 * s), textTransform: 'uppercase', color: '#fff',
+        textAlign: 'center', lineHeight: 1.05, textShadow: '0 4px 18px rgba(0,0,0,0.55)', opacity: namesIn,
+        maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+      }}>{name}</span>
+    </div>
+  );
+
+  const meta = [matchDate, ageGroup].filter(Boolean).join(' · ');
+  const skew = tall ? 0 : -12;
+
   return (
-    <AbsoluteFill
-      style={{
-        backgroundColor,
-        justifyContent: 'center',
-        alignItems: 'center',
-        flexDirection: 'column',
-        opacity: cardOpacity,
-        padding: Math.round(28 * s),
-        overflow: 'hidden',
-      }}
-    >
-      {/* Chosen background, or the original radial gradient spotlight */}
-      {hasCustomBackground(background) ? (
-        <CardBackground bg={background} />
-      ) : (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(ellipse 72% 55% at 50% 46%, rgba(99,102,241,0.10) 0%, rgba(59,130,246,0.04) 40%, transparent 70%)',
-            pointerEvents: 'none',
-          }}
-        />
+    <AbsoluteFill style={{ backgroundColor: '#070b14', opacity: cardOpacity, overflow: 'hidden', fontFamily: font }}>
+      {photo ? <CardBackground bg={background} /> : null}
+
+      {/* Opponent side: a dark gradient. */}
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse 70% 80% at 75% 50%, #172036 0%, #0a0f1c 55%, #05070d 100%)', opacity: photo ? 0.72 : 1 }} />
+
+      {/* Club-colour panel on a diagonal, sliding in. */}
+      <div style={tall ? {
+        position: 'absolute', left: '-10%', right: '-10%', top: '-20%', height: '72%',
+        background: `linear-gradient(180deg, ${deep} 0%, ${accent} 100%)`, opacity: photo ? 0.85 : 1,
+        transform: `translateY(${-slideIn * 100}%) skewY(-8deg)`, transformOrigin: 'bottom left',
+        borderBottom: `${Math.max(4, Math.round(8 * s))}px solid rgba(255,255,255,0.9)`,
+      } : {
+        position: 'absolute', top: '-10%', bottom: '-10%', left: '-30%', width: '81%',
+        background: `linear-gradient(120deg, ${deep} 0%, ${accent} 75%)`, opacity: photo ? 0.85 : 1,
+        transform: `translateX(${-slideIn * 100}%) skewX(${skew}deg)`, transformOrigin: 'top right',
+        borderRight: `${Math.max(4, Math.round(8 * s))}px solid rgba(255,255,255,0.9)`,
+      }} />
+
+      {/* Fine diagonal texture and a light sweep, for depth. */}
+      <AbsoluteFill style={{ background: 'repeating-linear-gradient(115deg, rgba(255,255,255,0.025) 0 2px, transparent 2px 14px)' }} />
+      <div style={{ position: 'absolute', top: '-20%', bottom: '-20%', left: `${sweep}%`, width: '18%', transform: 'skewX(-12deg)',
+        background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.10), transparent)' }} />
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse 85% 85% at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%)' }} />
+
+      {/* Header */}
+      {/* Header on a dark tag, so the diagonal passes behind it */}
+      <div style={{ position: 'absolute', top: Math.round((tall ? 110 : 50) * s), left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: headerIn }}>
+        <div style={{ transform: `skewX(${skew}deg)`, background: 'rgba(7,11,20,0.9)', padding: `${Math.round(12 * s)}px ${Math.round(30 * s)}px`, boxShadow: '0 8px 24px rgba(0,0,0,0.4)', borderBottom: `${Math.max(3, Math.round(4 * s))}px solid ${accent}` }}>
+          <span style={{ display: 'block', transform: `skewX(${-skew}deg)`, fontSize: Math.round(28 * s), fontWeight: 800, letterSpacing: Math.round(10 * s), color: '#fff', textTransform: 'uppercase', paddingLeft: Math.round(10 * s) }}>Match Highlights</span>
+        </div>
+      </div>
+
+      {/* Badges, VS */}
+      <AbsoluteFill style={{ display: 'flex', flexDirection: tall ? 'column' : 'row', alignItems: 'center', justifyContent: showAway ? 'space-evenly' : 'center',
+        padding: tall ? `${Math.round(220 * s)}px ${Math.round(40 * s)}px ${Math.round(240 * s)}px` : `${Math.round(120 * s)}px ${Math.round(60 * s)}px ${Math.round(150 * s)}px` }}>
+        {badge(effectiveHomeBadge, cardTeamName(homeName), homePop)}
+        {showAway ? (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', transform: `scale(${1.5 - 0.5 * vsPop})`, opacity: Math.min(1, vsPop * 1.5) }}>
+            <span style={{ fontSize: Math.round(150 * s), fontWeight: 900, fontStyle: 'italic', color: '#fff', lineHeight: 1, letterSpacing: -2, textShadow: `0 ${Math.round(8 * s)}px ${Math.round(30 * s)}px rgba(0,0,0,0.6)` }}>VS</span>
+            {score ? <span style={{ marginTop: Math.round(10 * s), fontSize: Math.round(72 * s), fontWeight: 900, color: '#facc15', fontVariantNumeric: 'tabular-nums' }}>{score}</span> : null}
+          </div>
+        ) : null}
+        {showAway ? badge(effectiveAwayBadge, cardTeamName(awayName), awayPop) : null}
+      </AbsoluteFill>
+
+      {/* Lower-third: competition and date */}
+      {(competition || meta) && (
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: Math.round((tall ? 130 : 56) * s), display: 'flex', justifyContent: 'center',
+          transform: `translateY(${barIn * 160}%)`, opacity: 1 - barIn }}>
+          <div style={{ display: 'flex', alignItems: 'stretch', transform: 'skewX(-12deg)', boxShadow: '0 10px 30px rgba(0,0,0,0.45)', maxWidth: '92%' }}>
+            {competition ? (
+              <div style={{ background: '#fff', color: deep, padding: `${Math.round(14 * s)}px ${Math.round(30 * s)}px`, display: 'flex', alignItems: 'center' }}>
+                <span style={{ transform: 'skewX(12deg)', fontSize: Math.round(30 * s), fontWeight: 900, letterSpacing: Math.round(2.5 * s), textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{competition}</span>
+              </div>
+            ) : null}
+            {meta ? (
+              <div style={{ background: accent, color: '#fff', padding: `${Math.round(14 * s)}px ${Math.round(30 * s)}px`, display: 'flex', alignItems: 'center', }}>
+                <span style={{ transform: 'skewX(12deg)', fontSize: Math.round(28 * s), fontWeight: 700, whiteSpace: 'nowrap' }}>{meta}</span>
+              </div>
+            ) : null}
+          </div>
+        </div>
       )}
 
-      {/* ── Team badge row ────────────────────────────────────────────────── */}
-      <div
-        style={{
-          position: 'relative',
-          display: 'flex',
-          flexDirection: 'row',
-          alignItems: 'flex-start',
-          gap: Math.round(80 * s),
-          marginBottom: Math.round(40 * s),
-          width: '100%',
-          justifyContent: 'center',
-        }}
-      >
-        {/* Home team */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: Math.round(16 * s),
-            width: badgeContainerWidthPx,
-          }}
-        >
-          {effectiveHomeBadge ? (
-            <Img
-              src={effectiveHomeBadge}
-              delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS}
-              style={{
-                width: badgeSizePx,
-                height: badgeSizePx,
-                objectFit: 'contain',
-                borderRadius: '50%',
-                boxShadow: '0 8px 32px rgba(0,0,0,0.6), 0 0 0 2.5px rgba(255,255,255,0.12)',
-                background: 'rgba(255,255,255,0.03)',
-                transform: `scale(${homeBadgeScale})`,
-                opacity: homeBadgeOpacity,
-                flexShrink: 0,
-              }}
-            />
-          ) : (
-            <BadgePlaceholder label="Home" scale={homeBadgeScale} opacity={homeBadgeOpacity} sizePx={badgeSizePx} />
-          )}
-          {/* Team name: wraps rather than truncates */}
-          <span
-            style={{
-              fontFamily: 'system-ui, -apple-system, sans-serif',
-              fontSize: Math.round(52 * s),
-              fontWeight: 700,
-              color: 'rgba(255,255,255,0.92)',
-              textAlign: 'center',
-              lineHeight: 1.3,
-              letterSpacing: 0.3,
-              opacity: homeLabelOpacity,
-              transform: `translateY(${homeLabelY}px)`,
-              wordBreak: 'break-word',
-              overflowWrap: 'anywhere',
-            }}
-          >
-            {homeName}
-          </span>
-        </div>
-
-        {/* VS + away team: shown when there's an opponent or an away badge. */}
-        {showAway && (
-          <>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingTop: Math.round(165 * s),
-                flexShrink: 0,
-                opacity: vsOpacity,
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: 'system-ui, -apple-system, sans-serif',
-                  fontSize: Math.round(80 * s),
-                  fontWeight: 900,
-                  color: 'rgba(255,255,255,0.50)',
-                  letterSpacing: Math.round(6 * s),
-                  lineHeight: 1,
-                }}
-              >
-                VS
-              </span>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: Math.round(16 * s),
-                width: badgeContainerWidthPx,
-              }}
-            >
-              {effectiveAwayBadge ? (
-                <Img
-                  src={effectiveAwayBadge}
-                  delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS}
-                  style={{
-                    width: badgeSizePx,
-                    height: badgeSizePx,
-                    objectFit: 'contain',
-                    borderRadius: '50%',
-                    boxShadow: '0 8px 32px rgba(0,0,0,0.6), 0 0 0 2.5px rgba(255,255,255,0.12)',
-                    background: 'rgba(255,255,255,0.03)',
-                    transform: `scale(${awayBadgeScale})`,
-                    opacity: awayBadgeOpacity,
-                    flexShrink: 0,
-                  }}
-                />
-              ) : (
-                <BadgePlaceholder label="Away" scale={awayBadgeScale} opacity={awayBadgeOpacity} sizePx={badgeSizePx} />
-              )}
-              {/* Team name: wraps rather than truncates */}
-              <span
-                style={{
-                  fontFamily: 'system-ui, -apple-system, sans-serif',
-                  fontSize: Math.round(52 * s),
-                  fontWeight: 700,
-                  color: 'rgba(255,255,255,0.92)',
-                  textAlign: 'center',
-                  lineHeight: 1.3,
-                  letterSpacing: 0.3,
-                  opacity: awayLabelOpacity,
-                  transform: `translateY(${awayLabelY}px)`,
-                  wordBreak: 'break-word',
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {awayName}
-              </span>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* ── Divider ────────────────────────────────────────────────────────── */}
-      <div
-        style={{
-          width: Math.round(560 * s),
-          height: 1,
-          background:
-            'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.12) 30%, rgba(255,255,255,0.12) 70%, transparent 100%)',
-          marginBottom: Math.round(28 * s),
-          opacity: dividerOpacity,
-          flexShrink: 0,
-        }}
-      />
-
-      {/* ── Subtitle / metadata block ───────────────────────────────────── */}
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: Math.round(5 * s),
-          textAlign: 'center',
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          opacity: subtitleOpacity,
-          transform: `translateY(${subtitleY}px)`,
-        }}
-      >
-        {score && (
-          <span
-            style={{
-              fontSize: Math.round(72 * s),
-              fontWeight: 800,
-              color: '#facc15',
-              lineHeight: 1,
-              letterSpacing: -1,
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {score}
-          </span>
-        )}
-        {/* The competition leads (a cup tie matters), then the date and age
-            group on one line, then the label. */}
-        {competition && (
-          <span
-            style={{
-              marginTop: Math.round(4 * s),
-              padding: `${Math.round(8 * s)}px ${Math.round(24 * s)}px`,
-              borderRadius: 999,
-              border: `${Math.max(2, Math.round(2.5 * s))}px solid ${readableAccent(accentColor || 'rgba(99,102,241,0.9)', background)}`,
-              background: 'rgba(255,255,255,0.06)',
-              fontSize: Math.round(30 * s),
-              fontWeight: 800,
-              letterSpacing: Math.round(3 * s),
-              textTransform: 'uppercase',
-              color: '#fff',
-            }}
-          >
-            {competition}
-          </span>
-        )}
-        {(matchDate || ageGroup) && (
-          <span style={{ marginTop: Math.round(6 * s), fontSize: Math.round(34 * s), fontWeight: 500, color: 'rgba(255,255,255,0.82)' }}>
-            {[matchDate, ageGroup].filter(Boolean).join(' · ')}
-          </span>
-        )}
-        <span
-          style={{
-            fontSize: Math.round(26 * s),
-            fontWeight: 800,
-            letterSpacing: Math.round(7 * s),
-            textTransform: 'uppercase',
-            color: background?.style === 'colour' ? 'rgba(255,255,255,0.85)' : 'rgb(129,140,248)',
-            marginTop: Math.round(6 * s),
-          }}
-        >
-          Match Highlights
-        </span>
-      </div>
-
-      {/* Sponsor logo */}
+      {/* Sponsor: bottom right (above the bar on vertical) */}
       {sponsorLogoUrl && (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: Math.round(6 * s),
-            marginTop: Math.round(24 * s),
-            opacity: subtitleOpacity,
-          }}
-        >
-          <span style={{ fontFamily: 'system-ui, -apple-system, sans-serif', fontSize: Math.round(18 * s), color: 'rgba(255,255,255,0.20)', letterSpacing: Math.round(2 * s), textTransform: 'uppercase' }}>
-            Sponsored by
-          </span>
-          <Img
-            src={sponsorLogoUrl}
-            delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS}
-            style={{ height: Math.round(120 * s), maxWidth: Math.round(480 * s), objectFit: 'contain', opacity: 0.85 }}
-          />
+        <div style={{ position: 'absolute', right: Math.round(40 * s), bottom: Math.round((tall ? 240 : 40) * s), display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: Math.round(6 * s), opacity: namesIn }}>
+          <span style={{ fontSize: Math.round(16 * s), color: 'rgba(255,255,255,0.55)', letterSpacing: Math.round(2 * s), textTransform: 'uppercase' }}>Sponsored by</span>
+          <Img src={sponsorLogoUrl} delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS} style={{ height: Math.round(70 * s), maxWidth: Math.round(260 * s), objectFit: 'contain' }} />
         </div>
       )}
-
     </AbsoluteFill>
   );
 };

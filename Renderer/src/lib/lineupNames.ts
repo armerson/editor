@@ -23,3 +23,27 @@ export function sheetName(raw: string): string {
   const initial = words[0]!.replace(/\.$/, '').charAt(0).toUpperCase();
   return `${initial}. ${surname}${tail}`;
 }
+
+/** A team name for the cards, without a trailing "FC" ("Ambassadors FC" → "Ambassadors"). */
+export function cardTeamName(raw: string | undefined): string {
+  const name = (raw ?? '').replace(/\s+/g, ' ').trim();
+  const short = name.replace(/\s+(F\.?\s?C\.?)$/i, '').trim();
+  return short || name;
+}
+
+/** Each side's goalscorers for the outro: "J. Calvert", or "J. Calvert ×2"; unnamed goals left out. */
+export function scorersBySide(goals: Array<{ side: 'home' | 'away'; scorerName?: string }> | undefined): { home: string[]; away: string[] } {
+  const out = { home: [] as string[], away: [] as string[] };
+  for (const side of ['home', 'away'] as const) {
+    const counts = new Map<string, { name: string; n: number }>();
+    for (const g of goals ?? []) {
+      const name = (g.scorerName ?? '').replace(/\s+/g, ' ').trim();
+      if (g.side !== side || !name || /^unknown$/i.test(name)) continue;
+      const key = name.toLowerCase();
+      const hit = counts.get(key);
+      if (hit) hit.n++; else counts.set(key, { name, n: 1 });
+    }
+    out[side] = [...counts.values()].map(({ name, n }) => (n > 1 ? `${name} ×${n}` : name));
+  }
+  return out;
+}
