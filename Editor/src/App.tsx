@@ -116,6 +116,10 @@ export default function App({ active = true }: { active?: boolean }) {
   const imageTargetRef = useRef<{ kind: "badge"; side: "home" | "away" } | { kind: "sponsor"; index: number } | { kind: "background" } | null>(null)
   const musicInputRef = useRef<HTMLInputElement | null>(null)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  // Clip files still being written to this browser's storage; leaving now would lose them.
+  const [pendingSaves, setPendingSaves] = useState(0)
+  const relinkInputRef = useRef<HTMLInputElement | null>(null)
+  const relinkClipIdRef = useRef<string | null>(null)
   const [playError, setPlayError] = useState<string | null>(null)
 
   // ── Preview player refs (two video elements: one plays, one preloads) ───────
@@ -475,17 +479,52 @@ export default function App({ active = true }: { active?: boolean }) {
   }, [renderState.status, renderState.jobId, refreshUser])
 
   // ── Adding clips (button or drag and drop; files stay on this device) ───────
+  // Keep a clip's file in this browser so the reel survives a reload: one at a
+  // time after the import, so it doesn't compete with playback.
+  const keepOnDevice = (id: string, file: File) => {
+    setPendingSaves((n) => n + 1)
+    // Ask the browser not to clear these files when space runs low.
+    void navigator.storage?.persist?.().catch(() => false)
+    saveQueue.current = saveQueue.current
+      .then(() => idbSave(id, file))
+      .catch((err) => {
+        console.error("[clips] couldn't store on device", err)
+        toast(`Couldn't keep ${file.name} on this device (storage full?). Keep the file to add it again later.`)
+      })
+      .finally(() => setPendingSaves((n) => n - 1))
+  }
+
+  // Put a video back on a clip whose file isn't on this device, keeping its
+  // trim, goals, zoom and sound settings.
+  async function relinkClip(clipId: string, file: File) {
+    const clip = clips.find((c) => c.id === clipId)
+    if (!clip) return
+    let duration = clip.duration
+    try { duration = (await readVideoFile(file)).duration } catch { /* keep the saved length */ }
+    setClips((prev) => prev.map((c) => (c.id === clipId ? { ...c, url: URL.createObjectURL(file) } : c)))
+    keepOnDevice(clipId, file)
+    toast(Math.abs(duration - clip.duration) > 1
+      ? `Video put back on ${clip.name}, but it's a different length: check the trim`
+      : `Video put back on ${clip.name}`)
+  }
+
   async function addVideoFiles(input: File[]) {
-    const files = sortVideoFiles(input.filter(isVideoFile))
-    if (files.length === 0) { toast("Those aren't video files"); return }
+    const all = sortVideoFiles(input.filter(isVideoFile))
+    if (all.length === 0) { toast("Those aren't video files"); return }
+    // A file named like a clip whose video is missing goes back on that clip.
+    const missing = clips.filter((c) => !c.url)
+    const files: File[] = []
+    for (const file of all) {
+      const owner = missing.find((c) => c.name === file.name)
+      if (owner) { missing.splice(missing.indexOf(owner), 1); await relinkClip(owner.id, file) } else files.push(file)
+    }
+    if (files.length === 0) return
     setImporting({ done: 0, total: files.length })
     let done = 0
     const newClips = await mapLimit(files, importConcurrency(), async (file): Promise<Clip> => {
       const { thumbnail, duration } = await readVideoFile(file)
       const id = crypto.randomUUID()
-      // Keep the file in this browser so the project survives a reload
-      // (one at a time after the import, so it doesn't compete with playback).
-      saveQueue.current = saveQueue.current.then(() => idbSave(id, file)).catch((err) => console.error("[clips] couldn't store on device", err))
+      keepOnDevice(id, file)
       setImporting({ done: ++done, total: files.length })
       const d = Math.max(0, duration)
       return { id, name: file.name, url: URL.createObjectURL(file), thumbnail, duration: d, trimStart: 0, trimEnd: d, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true, role: "normal", muteAudio: false }
@@ -495,6 +534,20 @@ export default function App({ active = true }: { active?: boolean }) {
     setImporting(null)
     toast(newClips.length === 1 ? "Clip added" : `${newClips.length} clips added in name order`)
   }
+
+  const handleRelinkSelected = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (file && relinkClipIdRef.current) void relinkClip(relinkClipIdRef.current, file)
+  }
+
+  // Warn before leaving while clip files are still being kept on this device.
+  useEffect(() => {
+    if (pendingSaves <= 0) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = "" }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [pendingSaves])
 
   const handleFilesSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
@@ -889,6 +942,7 @@ export default function App({ active = true }: { active?: boolean }) {
       onDrop={handleDrop}>
       {music.track && <audio ref={audioRef} key={music.track.url} src={music.track.url} loop className="hidden" />}
       <input ref={fileInputRef} type="file" accept="video/*" multiple className="hidden" onChange={handleFilesSelected} />
+      <input ref={relinkInputRef} type="file" accept="video/*" className="hidden" onChange={handleRelinkSelected} />
       <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => void handleImageSelected(e)} />
       <input ref={musicInputRef} type="file" accept="audio/*" className="hidden" onChange={handleMusicUpload} />
 
@@ -913,7 +967,7 @@ export default function App({ active = true }: { active?: boolean }) {
           className="min-w-0 flex-1 border-0 border-b border-transparent bg-transparent px-0 text-sm text-neutral-300 focus:border-neutral-600 focus:outline-none"
           placeholder="Reel name" />
         <span className="hidden shrink-0 text-xs text-neutral-500 sm:inline" role="status">
-          {toastText ?? (autoSaveStatus === "saved" ? "● Saved on this device" : autoSaveStatus === "pending" ? "Saving…" : autoSaveStatus === "failed" ? "⚠ Not saved: this device's storage is full. Export the project file to keep it." : "")}
+          {toastText ?? (pendingSaves > 0 ? `Keeping ${pendingSaves} clip${pendingSaves === 1 ? "" : "s"} on this device… don't close yet` : autoSaveStatus === "saved" ? "● Saved on this device" : autoSaveStatus === "pending" ? "Saving…" : autoSaveStatus === "failed" ? "⚠ Not saved: this device's storage is full. Export the project file to keep it." : "")}
         </span>
         <AccountMenu onUpgrade={() => setShowUpgradeModal(true)} />
       </header>
@@ -971,9 +1025,11 @@ export default function App({ active = true }: { active?: boolean }) {
             {!isPlayingReel && outroSelected && effectiveOutroDuration > 0 && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} playing={false} />}
 
             {!selectedClip?.url && !isPlayingReel && !introSelected && !outroSelected && (
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-neutral-400">
+              <button type="button" onClick={() => {
+                if (settingsClip) { relinkClipIdRef.current = settingsClip.id; relinkInputRef.current?.click() } else fileInputRef.current?.click()
+              }} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-neutral-400">
                 {selectedClip ? (
-                  <><span className="text-sm">This clip's video isn't on this device.</span><span className="text-xs text-neutral-600">Add the file again to play it.</span></>
+                  <><span className="text-sm">This clip's video isn't on this device.</span><span className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black">Choose {settingsClip?.name ?? "the file"} again</span><span className="text-xs text-neutral-500">It goes back on this clip, keeping its goals, trim and zoom.</span></>
                 ) : (
                   <><span className="rounded-lg bg-yellow-500 px-4 py-2 text-sm font-bold text-black">+ Add clips</span><span className="text-xs text-neutral-500">Pick several at once. They stay on this device.</span></>
                 )}
