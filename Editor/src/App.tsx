@@ -854,6 +854,10 @@ export default function App({ active = true }: { active?: boolean }) {
       v.style.top = box?.top ?? ""
       v.style.width = box?.width ?? ""
       v.style.height = box?.height ?? ""
+      // Tailwind's base styles cap videos at max-width: 100%, which would
+      // stop the enlarged video at the frame's width and leave black at a side.
+      v.style.maxWidth = box ? "none" : ""
+      v.style.maxHeight = box ? "none" : ""
     }
     const videos = [primaryRef.current, bufferRef.current]
     let raf = 0
