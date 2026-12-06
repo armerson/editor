@@ -3,7 +3,7 @@
 // vertical videos all look the same proportionally. Used by the editor preview
 // and both renderers, so what the coach sees is what gets made.
 import React from 'react';
-import { ScorerLabel } from './ScorerLabel';
+import { ScorerLine } from './ScorerLabel';
 import { readableAccent } from '../lib/cardColours';
 import { AbsoluteFill, Img, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
@@ -42,6 +42,7 @@ export const BroadcastScoreboard: React.FC<ScoreboardOverlayData> = ({
   clockOrPeriod = '',
   scorerName,
   scorerSide,
+  goalFlash,
   accentColor,
   homeBadgeUrl,
   awayBadgeUrl,
@@ -119,7 +120,7 @@ export const BroadcastScoreboard: React.FC<ScoreboardOverlayData> = ({
               maxWidth: px(560),
             }}
           >
-            <ScorerLabel name={scorerName} />
+            <ScorerLine name={scorerName} flash={goalFlash} />
           </div>
         ) : null}
       </div>
@@ -135,6 +136,7 @@ export const MinimalScoreboard: React.FC<ScoreboardOverlayData> = ({
   awayScore = 0,
   clockOrPeriod = '',
   scorerName,
+  goalFlash,
   accentColor,
 }) => {
   const s = useScale();
@@ -167,7 +169,7 @@ export const MinimalScoreboard: React.FC<ScoreboardOverlayData> = ({
         </div>
         {scorerName ? (
           <div style={{ padding: `${px(5)}px ${px(16)}px`, background: 'rgba(0,0,0,0.55)', borderRadius: px(999), fontSize: px(24), color: readableAccent(accent), ...ellipsis, maxWidth: px(520) }}>
-            <ScorerLabel name={scorerName} />
+            <ScorerLine name={scorerName} flash={goalFlash} />
           </div>
         ) : null}
       </div>

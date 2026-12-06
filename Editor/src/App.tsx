@@ -50,6 +50,7 @@ import { imageFileToDataUrl, shrinkImageUrl, importConcurrency, isVideoFile, map
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 import { cleanClipZoom, clipZoomBox } from "../../Renderer/src/lib/clipZoom"
 import { cleanFraming, cleanSourceAspect, framingObjectPosition } from "../../Renderer/src/lib/clipFraming"
+import { GOAL_FLASH_SECONDS } from "../../Renderer/src/components/ScorerLabel"
 import { cleanClipVolume, cleanMutedMoments, isMutedAt } from "../../Renderer/src/lib/clipAudio"
 
 // Storage keys are unchanged from QuickCut 1 so saved projects still load.
@@ -1063,7 +1064,8 @@ export default function App({ active = true }: { active?: boolean }) {
               const now = scoreAt({ scoreboard, goals, order: reelPlaybackOrder.map((c) => c.id), clipId: selectedClip.id, timeInClip: t })
               const scorer = selectedClip.showScorerAfterGoal ? now.scorer : null
               return <ScoreboardPreview presetId={aspectRatio} {...reelData.scoreboard} visible homeScore={now.home} awayScore={now.away}
-                clockOrPeriod={selectedClip.minuteMarker || undefined} scorerName={scorer?.scorerName} scorerSide={scorer?.side} />
+                clockOrPeriod={selectedClip.minuteMarker || undefined} scorerName={scorer?.scorerName} scorerSide={scorer?.side}
+                goalFlash={scorer && t - scorer.timeInClip < GOAL_FLASH_SECONDS ? Math.max(0, t - scorer.timeInClip) : undefined} />
             })()}
             {outro.sponsorLogoUrls[0] && selectedClip?.url && isNormalClip && !overlayHidden && !introSelected && !outroSelected && (
               <div className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center justify-center rounded-md bg-black/45 px-1.5 py-1">

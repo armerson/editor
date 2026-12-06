@@ -163,6 +163,8 @@ export type ScoreboardOverlayData = {
   /** Optional: show a scorer callout when a goal happens. */
   scorerName?: string;
   scorerSide?: GoalSide;
+  /** Seconds since the goal while the scorer line flashes "GOAL!" (components/ScorerLabel.tsx). */
+  goalFlash?: number;
 };
 
 /** Lower-thirds overlay (e.g. player name, title) */

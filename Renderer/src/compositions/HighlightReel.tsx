@@ -3,6 +3,7 @@ import { AbsoluteFill, Img, Sequence, Audio, useCurrentFrame, useVideoConfig, in
 import { Audio as BrowserAudio } from '@remotion/media';
 import type { GoalEvent, HighlightReelData } from '../types/reel';
 import { ClipSegment } from '../components/ClipSegment';
+import { GOAL_FLASH_SECONDS } from '../components/ScorerLabel';
 import { ScoreboardOverlay } from '../components/ScoreboardOverlay';
 import { cardFrames, IntroSlot, OutroSlot } from '../components/CardSlots';
 import { LowerThirdsOverlay } from '../components/LowerThirdsOverlay';
@@ -187,6 +188,7 @@ const CumulativeScoreboard: React.FC<{
       awayScore={away}
       scorerName={effectiveScorer?.scorerName}
       scorerSide={effectiveScorer?.side}
+      goalFlash={effectiveScorer && frame - effectiveScorer.atFrame < GOAL_FLASH_SECONDS * fps ? (frame - effectiveScorer.atFrame) / fps : undefined}
     />
   );
 };
