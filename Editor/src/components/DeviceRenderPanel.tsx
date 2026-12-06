@@ -40,6 +40,8 @@ const loadRenderer = () => import("../localRender/renderLocal")
 export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReason, fileName, caption, onBeforeRender, onAfterRender }: Props) {
   const [quality, setQuality] = useState<LocalQuality>("720p")
   const [support, setSupport] = useState<LocalSupport | null>(null)
+  // 4K is offered only where this browser can encode it (e.g. desktop Chrome).
+  const [can4k, setCan4k] = useState(false)
   const [state, setState] = useState<State>({ status: "idle" })
   const [now, setNow] = useState(() => Date.now())
   const abort = useRef<AbortController | null>(null)
@@ -51,6 +53,14 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
       .catch(() => { if (live) setSupport({ ok: false, reason: "Couldn't load the video maker. Refresh the page (your reel comes back) and try again." }) })
     return () => { live = false }
   }, [presetId, quality])
+
+  useEffect(() => {
+    let live = true
+    loadRenderer().then((m) => m.checkLocalRender(presetId, "4K"))
+      .then((s) => { if (!live) return; setCan4k(s.ok); if (!s.ok) setQuality((q) => (q === "4K" ? "1080p" : q)) })
+      .catch(() => { if (live) setCan4k(false) })
+    return () => { live = false }
+  }, [presetId])
 
   // Elapsed-time clock while rendering.
   useEffect(() => {
@@ -118,7 +128,7 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
           <p className="text-xs text-neutral-500">No upload and no render limit. Keep this tab open while it works.</p>
         </div>
         <div className="flex items-center gap-1" role="group" aria-label="Quality">
-          {(["720p", "1080p"] as const).map((q) => (
+          {(can4k ? (["720p", "1080p", "4K"] as const) : (["720p", "1080p"] as const)).map((q) => (
             <button key={q} type="button" disabled={state.status === "rendering"} onClick={() => setQuality(q)}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${quality === q ? "bg-emerald-500 text-black" : "border border-neutral-600 text-neutral-300 hover:bg-neutral-800"}`}>{q}</button>
           ))}
@@ -147,6 +157,9 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
         </button>
       )}
 
+      {quality === "4K" && state.status === "idle" && (
+        <p className="mt-2 text-xs text-neutral-400">4K takes about four times as long and makes a much bigger file. Worth it for YouTube when your clips are 4K; Instagram and TikTok show 1080p anyway.</p>
+      )}
       {support && !support.ok && state.status === "idle" && (
         <p className="mt-2 text-xs text-amber-300">{support.reason} You can still use “Render Video” to make it on the server.</p>
       )}
