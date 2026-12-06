@@ -38,7 +38,9 @@ export function LineupsPanel({ lineups, setLineups, homeName, awayName }: Lineup
   }
 
   return (
-    <Panel title="Line-ups" right={<Toggle on={lineups.enabled} onChange={(v) => set({ enabled: v })} label="Line-ups card" />}>
+    <Panel title="Line-ups" defaultOpen={false}
+      summary={lineups.enabled ? `${parseLineupText(lineups.homeText).length} v ${parseLineupText(lineups.awayText).length} players` : "Off"}
+      right={<Toggle on={lineups.enabled} onChange={(v) => set({ enabled: v })} label="Line-ups card" />}>
       <p className="mb-2.5 text-[10px] text-neutral-500">
         Shown after the intro, with both badges. One player per line, shirt number first. Anyone after the 11th is listed as a sub.
         For youth teams, first names only is fine.
@@ -88,7 +90,9 @@ export function StatsPanel({ stats, setStats, homeName, awayName, toast }: Stats
   const complete = stats.rows.filter((r) => r.label.trim() && r.home !== "" && r.away !== "").length
 
   return (
-    <Panel title="Match stats" right={<Toggle on={stats.enabled} onChange={(v) => set({ enabled: v })} label="Match stats card" />}>
+    <Panel title="Match stats" defaultOpen={false}
+      summary={stats.enabled ? `${complete} stat${complete === 1 ? "" : "s"}` : "Off"}
+      right={<Toggle on={stats.enabled} onChange={(v) => set({ enabled: v })} label="Match stats card" />}>
       <p className="mb-2.5 text-[10px] text-neutral-500">
         Shown before the outro. Fill in what you have; rows left blank are skipped. Import the match report from Veo to fill them in.
       </p>

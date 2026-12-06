@@ -1,5 +1,6 @@
 import { useState, useRef } from "react"
 import type { ClubProfile } from "../types"
+import { Panel } from "./ui"
 
 interface ClubProfilePanelProps {
   profiles: ClubProfile[]
@@ -39,19 +40,17 @@ export function ClubProfilePanel({
   }
 
   return (
-    <div className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-neutral-200">Club Profile</h2>
-        {!saving && (
-          <button
-            type="button"
-            onClick={startSaving}
-            className="rounded-lg border border-neutral-700 bg-neutral-800 px-2.5 py-1 text-[10px] text-neutral-300 hover:bg-neutral-700 hover:text-white"
-          >
-            Save current
-          </button>
-        )}
-      </div>
+    <Panel title="Club profile" defaultOpen={false}
+      summary={profiles.length ? `${profiles.length} saved` : "Save your badge, name and sponsors"}
+      right={!saving ? (
+        <button
+          type="button"
+          onClick={startSaving}
+          className="rounded-lg border border-neutral-700 bg-neutral-800 px-2.5 py-1 text-[10px] text-neutral-300 hover:bg-neutral-700 hover:text-white"
+        >
+          Save current
+        </button>
+      ) : undefined}>
 
       {saving && (
         <div className="mb-3 flex items-center gap-2">
@@ -134,6 +133,6 @@ export function ClubProfilePanel({
           ))}
         </div>
       )}
-    </div>
+    </Panel>
   )
 }

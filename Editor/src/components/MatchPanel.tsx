@@ -34,7 +34,7 @@ export function MatchPanel({ intro, setIntro, introEnabled, setIntroEnabled, sco
   }
 
   return (
-    <Panel title="Match">
+    <Panel title="Match" summary={`${intro.teamName || "Your team"} v ${intro.opponent || "opponent"}${intro.matchDate ? ` · ${intro.matchDate}` : ""}`}>
       <div className="space-y-2.5">
         <div className="flex items-end gap-2">
           {badge("home")}

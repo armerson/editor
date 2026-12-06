@@ -31,7 +31,7 @@ export function CardBackgroundPanel({ background, setBackground, suggestedColor,
   const color = background.color || suggestedColor || DEFAULT_ACCENT
 
   return (
-    <Panel title="Card background">
+    <Panel title="Card background" defaultOpen={false} summary={background.style === "colour" ? "Club colour" : background.style === "photo" ? "Photo" : "Dark"}>
       <p className="mb-2.5 text-[10px] text-neutral-500">Behind the intro, line-ups, stats and outro. Saved with club branding.</p>
       <div className="flex gap-1.5" role="radiogroup" aria-label="Card background">
         {STYLES.map((s) => (

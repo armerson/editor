@@ -15,14 +15,43 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
   )
 }
 
-export function Panel({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
+/**
+ * A side-panel section. With `summary` it folds: closed, it shows its title
+ * and a one-line summary (tap to open); `right` (e.g. an on/off switch) stays
+ * usable either way. Open/closed is remembered for this visit.
+ */
+export function Panel({ title, right, children, summary, defaultOpen = true }: { title: string; right?: ReactNode; children: ReactNode; summary?: string; defaultOpen?: boolean }) {
+  const key = `quickcut-panel-open:${title}`
+  const [open, setOpen] = useState<boolean>(() => {
+    if (summary === undefined) return true
+    try { const v = sessionStorage.getItem(key); return v === null ? defaultOpen : v === "1" } catch { return defaultOpen }
+  })
+  const toggle = () => setOpen((o) => {
+    try { sessionStorage.setItem(key, o ? "0" : "1") } catch { /* private mode */ }
+    return !o
+  })
+  if (summary === undefined) {
+    return (
+      <div className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-neutral-200">{title}</h2>
+          {right}
+        </div>
+        {children}
+      </div>
+    )
+  }
   return (
-    <div className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-neutral-200">{title}</h2>
+    <div className={`rounded-xl border border-neutral-800 bg-neutral-900 ${open ? "mb-4 p-4" : "mb-2 px-4 py-3"}`}>
+      <div className={`flex items-center justify-between gap-3 ${open ? "mb-3" : ""}`}>
+        <button type="button" onClick={toggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <span className={`inline-block text-xs text-neutral-500 transition-transform ${open ? "rotate-90" : ""}`}>▸</span>
+          <h2 className="shrink-0 text-sm font-semibold text-neutral-200">{title}</h2>
+          {!open && summary && <span className="truncate text-xs text-neutral-500">{summary}</span>}
+        </button>
         {right}
       </div>
-      {children}
+      {open && children}
     </div>
   )
 }

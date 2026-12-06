@@ -38,7 +38,8 @@ function friendlyError(err: unknown): string {
 const loadRenderer = () => import("../localRender/renderLocal")
 
 export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReason, fileName, caption, onBeforeRender, onAfterRender }: Props) {
-  const [quality, setQuality] = useState<LocalQuality>("720p")
+  // 1080p suits social media; a device that can't make it drops to 720p.
+  const [quality, setQuality] = useState<LocalQuality>("1080p")
   const [support, setSupport] = useState<LocalSupport | null>(null)
   // 4K is offered only where this browser can encode it (e.g. desktop Chrome).
   const [can4k, setCan4k] = useState(false)
@@ -49,7 +50,11 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
   useEffect(() => {
     let live = true
     setSupport(null)
-    loadRenderer().then((m) => m.checkLocalRender(presetId, quality)).then((s) => { if (live) setSupport(s) })
+    loadRenderer().then((m) => m.checkLocalRender(presetId, quality)).then((s) => {
+      if (!live) return
+      if (!s.ok && quality === "1080p") { setQuality("720p"); return }
+      setSupport(s)
+    })
       .catch(() => { if (live) setSupport({ ok: false, reason: "Couldn't load the video maker. Refresh the page (your reel comes back) and try again." }) })
     return () => { live = false }
   }, [presetId, quality])
