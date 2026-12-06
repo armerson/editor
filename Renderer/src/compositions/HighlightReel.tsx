@@ -390,6 +390,7 @@ export const HighlightReel: React.FC<HighlightReelProps> = (props) => {
               replayOf={clip.replayOf}
               zoom={clip.zoom}
               framing={clip.framing}
+              glowUp={props.glowUp}
               sourceAspect={clip.sourceAspect}
               volume={clip.volume}
               mutedMoments={clip.mutedMoments}

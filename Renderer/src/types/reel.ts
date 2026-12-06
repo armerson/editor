@@ -246,6 +246,8 @@ export type HighlightReelData = {
   lowerThirds?: LowerThirdsOverlayData;
   /** Show "Made with QuickCut" on the outro card. */
   credit?: boolean;
+  /** Brighter, richer clips (lib/glowUp.ts). */
+  glowUp?: boolean;
   /** Goal replay settings (slow motion by default). */
   replay?: { slowMotion?: boolean; length?: 'short' | 'normal' | 'long' };
   /** Optional FPS override (default 30) */

@@ -109,6 +109,12 @@ describe("uploads and replays", () => {
     expect(buildProjectSnapshot(state()).replay).toEqual({ slowMotion: true })
   })
 
+  it("saves glow up, and the renderer reads it", () => {
+    expect(buildProjectSnapshot(state({ glowUp: true })).glowUp).toBe(true)
+    expect(buildProjectSnapshot(state()).glowUp).toBeUndefined()
+    expect(projectJsonToHighlightReelData(buildDeviceProject(state({ glowUp: true })) as never, { videoBasePath: "/" }).glowUp).toBe(true)
+  })
+
   it("saves the replay setting", () => {
     expect(buildProjectSnapshot(state({ replaySlowMotion: false })).replay).toEqual({ slowMotion: false })
   })

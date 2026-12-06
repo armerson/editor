@@ -112,6 +112,7 @@ export const ProjectSchema = z.object({
   // checks and limits the contents of these.
   replay: z.object({ slowMotion: z.boolean().optional(), length: z.enum(["short", "normal", "long"]).optional() }).optional(),
   credit: z.boolean().optional(),
+  glowUp: z.boolean().optional(),
   /** Line-ups card (parseLineups in Renderer/src/data/projectAdapter.ts). */
   lineups: z.unknown().optional(),
   /** Match stats card (parseStats in Renderer/src/data/projectAdapter.ts). */

@@ -148,6 +148,7 @@ export type ProjectData = {
   replay?: { slowMotion: boolean; length?: "short" | "normal" | "long" }
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
+  glowUp?: boolean
 }
 
 // ── Club profile ──────────────────────────────────────────────────────────────

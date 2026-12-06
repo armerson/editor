@@ -133,6 +133,7 @@ export type ProjectJson = {
   replay?: { slowMotion?: boolean; length?: string }
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
+  glowUp?: boolean
   /** Line-ups card after the intro: { home: [{number, name}], away: [...], durationSeconds } */
   lineups?: unknown
   /** Match stats card before the outro: { rows: [{label, home, away, unit}], source, durationSeconds } */
@@ -403,6 +404,7 @@ export function projectJsonToHighlightReelData(
     goals,
     replay,
     credit: project.credit === true,
+    glowUp: project.glowUp === true,
     music,
     scoreboard,
     lowerThirds,

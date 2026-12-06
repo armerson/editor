@@ -50,6 +50,7 @@ export type EditorState = {
   replayLength?: "short" | "normal" | "long"
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
+  glowUp?: boolean
   /** Line-ups card after the intro. */
   lineups?: LineupsState
   /** Match stats card before the outro. */
@@ -142,6 +143,7 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
     transitions: s.clips.map(() => ({ type: "cut", durationSeconds: 0 })),
     replay: { slowMotion: s.replaySlowMotion, ...(s.replayLength && s.replayLength !== "normal" ? { length: s.replayLength } : {}) },
     credit: s.credit ?? false,
+    ...(s.glowUp ? { glowUp: true } : {}),
     ...(s.lineups ? { lineups: lineupsForProject(s.lineups) } : {}),
     ...(s.stats ? { stats: statsForProject(s.stats) } : {}),
     // Saved files keep only lasting addresses (data:/https:), never a blob: one.

@@ -5,6 +5,7 @@ import type { ClipData } from '../types/reel';
 import { clipZoomBox } from '../lib/clipZoom';
 import { clipVolumeAt } from '../lib/clipAudio';
 import { framingBox } from '../lib/clipFraming';
+import { GLOW_UP_FILTER } from '../lib/glowUp';
 
 /** Number of frames for fade-in at clip start and fade-out at clip end. */
 const TRANSITION_FRAMES = 15; // 0.5 s at 30 fps
@@ -25,6 +26,8 @@ const OFFTHREAD_VIDEO_TIMEOUT_MS = 90_000
 const BROWSER_MEDIA_TIMEOUT_MS = 120_000
 
 type ClipSegmentProps = ClipData & {
+  /** Brighter, richer picture (lib/glowUp.ts). */
+  glowUp?: boolean;
   /** FPS for frame-based trim */
   fps: number;
   /** Total duration of this clip in frames — used to time the fade-out. */
@@ -56,6 +59,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
   mutedMoments,
   framing,
   sourceAspect,
+  glowUp = false,
 }) => {
   const frame = useCurrentFrame();
   const { width: frameW, height: frameH } = useVideoConfig();
@@ -127,7 +131,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
 
   if (mediaMode === 'browser') {
     return (
-      <AbsoluteFill style={{ opacity }}>
+      <AbsoluteFill style={{ opacity, filter: glowUp ? GLOW_UP_FILTER : undefined }}>
         {zoomLayer(<BrowserVideo
           src={src}
           trimBefore={trimBeforeFrames}
@@ -147,7 +151,7 @@ export const ClipSegment: React.FC<ClipSegmentProps> = ({
   }
 
   return (
-    <AbsoluteFill style={{ opacity }}>
+    <AbsoluteFill style={{ opacity, filter: glowUp ? GLOW_UP_FILTER : undefined }}>
       {zoomLayer(<OffthreadVideo
         src={src}
         trimBefore={trimBeforeFrames}

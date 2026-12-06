@@ -51,6 +51,7 @@ import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 import { cleanClipZoom, clipZoomBox } from "../../Renderer/src/lib/clipZoom"
 import { cleanFraming, cleanSourceAspect, framingObjectPosition } from "../../Renderer/src/lib/clipFraming"
 import { GOAL_FLASH_SECONDS } from "../../Renderer/src/components/ScorerLabel"
+import { GLOW_UP_FILTER } from "../../Renderer/src/lib/glowUp"
 import { cleanClipVolume, cleanMutedMoments, isMutedAt } from "../../Renderer/src/lib/clipAudio"
 
 // Storage keys are unchanged from QuickCut 1 so saved projects still load.
@@ -84,6 +85,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const [cardBackground, setCardBackground] = useState<CardBackgroundState>(() => ({ ...DEFAULT_CARD_BACKGROUND }))
   const [stats, setStats] = useState<StatsState>(() => ({ ...DEFAULT_STATS, rows: DEFAULT_STAT_ROWS.map((r) => ({ ...r })) }))
   const [aspectRatio, setAspectRatio] = useState<AspectRatioPreset>("landscape")
+  const [glowUp, setGlowUp] = useState(false)
   const [settings, setSettingsState] = useState<EditorSettings>(loadSettings)
   const setSettings = (patch: Partial<EditorSettings>) => setSettingsState((s) => { const next = { ...s, ...patch }; saveSettings(next); return next })
 
@@ -139,7 +141,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0 })
 
   // ── Derived ─────────────────────────────────────────────────────────────────
-  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, replayLength: settings.replayLength, credit: settings.credit, lineups, stats, cardBackground }
+  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, replayLength: settings.replayLength, credit: settings.credit, glowUp, lineups, stats, cardBackground }
   const deviceProject = buildDeviceProject(editorState)
   // What the renderer will draw (intro, line-ups, stats, outro, scoreboard), for the preview.
   const reelData = projectJsonToHighlightReelData(deviceProject, { videoBasePath: "/" })
@@ -244,6 +246,7 @@ export default function App({ active = true }: { active?: boolean }) {
     setIntro({ ...DEFAULT_INTRO, ...rawIntro, homeBadgeUrl: rawIntro.homeBadgeUrl ?? rawIntro.clubBadgeUrl ?? "", awayBadgeUrl: rawIntro.awayBadgeUrl ?? "", durationSeconds: rawIntro.durationSeconds || DEFAULT_INTRO.durationSeconds })
     if (project.outro) setOutro({ ...DEFAULT_OUTRO, ...project.outro, enabled: (project.outro.durationSeconds ?? 1) > 0, durationSeconds: project.outro.durationSeconds || DEFAULT_OUTRO.durationSeconds })
     setScoreboard(project.scoreboard)
+    setGlowUp(project.glowUp === true)
     setGoals(project.goals)
     setLineups(lineupsFromProject(project.lineups))
     setStats(statsFromProject(project.stats))
@@ -329,7 +332,7 @@ export default function App({ active = true }: { active?: boolean }) {
     setAutoSaveStatus("pending")
     const tid = window.setTimeout(() => saveDraftRef.current(), 2000)
     return () => window.clearTimeout(tid)
-  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, settings.replayLength, lineups, stats, cardBackground, draftBanner])
+  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, settings.replayLength, glowUp, lineups, stats, cardBackground, draftBanner])
   useEffect(() => {
     const onHide = () => saveDraftRef.current()
     window.addEventListener("pagehide", onHide)
@@ -992,7 +995,14 @@ export default function App({ active = true }: { active?: boolean }) {
         {/* Preview and timeline */}
         <div className="md:sticky md:top-4">
           <div className="mb-2 flex items-center justify-between gap-3">
-            <AspectRatioPicker value={aspectRatio} onChange={setAspectRatio} />
+            <div className="flex items-center gap-2">
+              <AspectRatioPicker value={aspectRatio} onChange={setAspectRatio} />
+              <button type="button" aria-pressed={glowUp} onClick={() => setGlowUp((g) => !g)}
+                title="Brighter, richer colours for flat match footage"
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${glowUp ? "border-yellow-400 bg-yellow-400/20 text-yellow-300" : "border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500"}`}>
+                ✨ Glow up
+              </button>
+            </div>
             <div className="flex items-center gap-2">
               <span className="text-xs tabular-nums text-neutral-500">{formatTime(currentReelTime)} / {formatTime(totalReelDuration)}</span>
               <button type="button" disabled={clips.length === 0}
@@ -1013,7 +1023,7 @@ export default function App({ active = true }: { active?: boolean }) {
                   controls={active && !!selectedClip?.url && !isPlayingReel}
                   muted={!active || !selectedClip || clipMuted(selectedClip)}
                   className="absolute inset-0 h-full w-full object-cover"
-                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear", objectPosition: active && selectedClip ? framingObjectPosition(selectedClip.framing) : undefined }}
+                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear", objectPosition: active && selectedClip ? framingObjectPosition(selectedClip.framing) : undefined, filter: glowUp ? GLOW_UP_FILTER : undefined }}
                   onLoadedMetadata={(e) => {
                     // Clips added before their shape was recorded learn it here (framing needs it).
                     const v = e.currentTarget
