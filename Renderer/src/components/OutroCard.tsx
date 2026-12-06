@@ -68,9 +68,18 @@ export const OutroCard: React.FC<OutroCardProps> = ({
 
   const validLogos = sponsorLogoUrls.filter(Boolean);
 
-  // Grid sizing — scale logo tiles based on count
-  const logoH = Math.round((validLogos.length > 4 ? 107 : 133) * s);
+  // Logo size by how many there are: few sponsors get big logos. The row may
+  // use most of the frame's width.
+  const n = validLogos.length;
+  const logoH = Math.round((n <= 3 ? 180 : n <= 6 ? 150 : 120) * s);
   const logoMaxW = Math.round(logoH * 2.8);
+  const logosMaxW = Math.min(width - Math.round(96 * s), Math.round(1600 * s));
+  const badge = Math.round(150 * s);
+  // The intro card's circle, so a badge on a white square shows as a clean disc.
+  const badgeStyle: React.CSSProperties = {
+    height: badge, width: badge, objectFit: 'contain', borderRadius: '50%',
+    background: 'rgba(255,255,255,0.03)', boxShadow: '0 6px 24px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.12)',
+  };
 
   return (
     <AbsoluteFill
@@ -107,16 +116,16 @@ export const OutroCard: React.FC<OutroCardProps> = ({
         marginBottom: Math.round(8 * s),
       }}>
         {/* Home side */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: Math.round(8 * s), minWidth: Math.round(160 * s) }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: Math.round(12 * s), minWidth: Math.round(220 * s) }}>
           {homeBadgeUrl && (
             <Img
               src={homeBadgeUrl}
               delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS}
-              style={{ height: Math.round(96 * s), width: Math.round(96 * s), objectFit: 'contain' }}
+              style={badgeStyle}
             />
           )}
           {homeTeam && (
-            <span style={{ fontSize: Math.round(22 * s), fontWeight: 700, color: 'rgba(255,255,255,0.9)', textAlign: 'center', maxWidth: Math.round(200 * s) }}>
+            <span style={{ fontSize: Math.round(30 * s), fontWeight: 700, color: 'rgba(255,255,255,0.92)', textAlign: 'center', maxWidth: Math.round(280 * s) }}>
               {homeTeam}
             </span>
           )}
@@ -153,16 +162,16 @@ export const OutroCard: React.FC<OutroCardProps> = ({
         </div>
 
         {/* Away side */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: Math.round(8 * s), minWidth: Math.round(160 * s) }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: Math.round(12 * s), minWidth: Math.round(220 * s) }}>
           {awayBadgeUrl && (
             <Img
               src={awayBadgeUrl}
               delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS}
-              style={{ height: Math.round(96 * s), width: Math.round(96 * s), objectFit: 'contain' }}
+              style={badgeStyle}
             />
           )}
           {opponent && (
-            <span style={{ fontSize: Math.round(22 * s), fontWeight: 700, color: 'rgba(255,255,255,0.9)', textAlign: 'center', maxWidth: Math.round(200 * s) }}>
+            <span style={{ fontSize: Math.round(30 * s), fontWeight: 700, color: 'rgba(255,255,255,0.92)', textAlign: 'center', maxWidth: Math.round(280 * s) }}>
               {opponent}
             </span>
           )}
@@ -197,16 +206,16 @@ export const OutroCard: React.FC<OutroCardProps> = ({
           ...fadeUp(sponsorsDelay),
           display: 'flex',
           flexWrap: 'wrap' as const,
-          gap: Math.round(16 * s),
+          gap: Math.round(18 * s),
           justifyContent: 'center',
           alignItems: 'center',
-          maxWidth: Math.round(900 * s),
+          maxWidth: logosMaxW,
         }}>
           {validLogos.map((url, i) => (
             <div key={i} style={{
               background: 'rgba(255,255,255,0.06)',
               borderRadius: Math.round(10 * s),
-              padding: Math.round(10 * s),
+              padding: Math.round(14 * s),
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -218,7 +227,6 @@ export const OutroCard: React.FC<OutroCardProps> = ({
                   height: logoH,
                   maxWidth: logoMaxW,
                   objectFit: 'contain',
-                  opacity: 0.9,
                 }}
               />
             </div>
