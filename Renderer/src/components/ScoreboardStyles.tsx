@@ -3,6 +3,8 @@
 // vertical videos all look the same proportionally. Used by the editor preview
 // and both renderers, so what the coach sees is what gets made.
 import React from 'react';
+import { ScorerLabel } from './ScorerLabel';
+import { readableAccent } from '../lib/cardColours';
 import { AbsoluteFill, Img, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
 
@@ -117,7 +119,7 @@ export const BroadcastScoreboard: React.FC<ScoreboardOverlayData> = ({
               maxWidth: px(560),
             }}
           >
-            ⚽ {scorerName}
+            <ScorerLabel name={scorerName} />
           </div>
         ) : null}
       </div>
@@ -164,8 +166,8 @@ export const MinimalScoreboard: React.FC<ScoreboardOverlayData> = ({
           {clockOrPeriod ? <span style={{ opacity: 0.75, fontVariantNumeric: 'tabular-nums' }}>· {clockOrPeriod}</span> : null}
         </div>
         {scorerName ? (
-          <div style={{ padding: `${px(5)}px ${px(16)}px`, background: 'rgba(0,0,0,0.55)', borderRadius: px(999), fontSize: px(24), color: accent, ...ellipsis, maxWidth: px(520) }}>
-            ⚽ {scorerName}
+          <div style={{ padding: `${px(5)}px ${px(16)}px`, background: 'rgba(0,0,0,0.55)', borderRadius: px(999), fontSize: px(24), color: readableAccent(accent), ...ellipsis, maxWidth: px(520) }}>
+            <ScorerLabel name={scorerName} />
           </div>
         ) : null}
       </div>

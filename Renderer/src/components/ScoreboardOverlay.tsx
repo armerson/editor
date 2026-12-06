@@ -1,5 +1,6 @@
 // Three looks: classic (v3 — scorer inside the box, below the score row), broadcast and minimal.
 import React from 'react';
+import { ScorerLabel } from './ScorerLabel';
 import { AbsoluteFill, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
 import { BroadcastScoreboard, MinimalScoreboard } from './ScoreboardStyles';
@@ -106,8 +107,8 @@ const ClassicScoreboard: React.FC<ScoreboardOverlayProps> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              <span>{scorerSide === 'home' ? `⚽ ${scorerName}` : ''}</span>
-              <span>{scorerSide === 'away' ? `⚽ ${scorerName}` : ''}</span>
+              <span>{scorerSide === 'home' ? <ScorerLabel name={scorerName} /> : null}</span>
+              <span>{scorerSide === 'away' ? <ScorerLabel name={scorerName} /> : null}</span>
             </div>
           ) : null}
         </div>

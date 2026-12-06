@@ -94,6 +94,8 @@ export default function App({ active = true }: { active?: boolean }) {
   const [showOutroCard, setShowOutroCard] = useState(false)
   const [pendingGoal, setPendingGoal] = useState<{ clipId: string; timeInClip: number } | null>(null)
   const [videoCurrentTime, setVideoCurrentTime] = useState(0)
+  // Which clip videoCurrentTime belongs to: it lags a clip change by a moment.
+  const [videoTimeClipId, setVideoTimeClipId] = useState<string | null>(null)
   const [currentReelTime, setCurrentReelTime] = useState(0)
   const [toastText, setToastText] = useState<string | null>(null)
   const [step, setStep] = useState<Step>("clips")
@@ -678,6 +680,7 @@ export default function App({ active = true }: { active?: boolean }) {
     if (!v || !selectedClip) return
     const vt = v.currentTime
     setVideoCurrentTime(vt)
+    setVideoTimeClipId(selectedClip.id)
     if (!isPlayingReel) return
     const idx = reelPlaybackOrder.findIndex((c) => c.id === selectedClip.id)
     if (idx !== -1) setCurrentReelTime((reelClipStartTimes[idx] ?? 0) + Math.max(0, vt - selectedClip.trimStart) / (selectedClip.playbackRate || 1))
@@ -988,7 +991,10 @@ export default function App({ active = true }: { active?: boolean }) {
                 className="absolute right-3 top-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400">⚽ GOAL</button>
             )}
             {selectedClip?.url && isNormalClip && selectedClip.showScoreboard && !overlayHidden && reelData.scoreboard && !introSelected && !outroSelected && (() => {
-              const now = scoreAt({ scoreboard, goals, order: reelPlaybackOrder.map((c) => c.id), clipId: selectedClip.id, timeInClip: videoCurrentTime })
+              // Until the player reports a time for this clip, it is at the clip's start
+              // (the last clip's time would flash the next goal's scorer and score).
+              const t = videoTimeClipId === selectedClip.id ? videoCurrentTime : selectedClip.trimStart
+              const now = scoreAt({ scoreboard, goals, order: reelPlaybackOrder.map((c) => c.id), clipId: selectedClip.id, timeInClip: t })
               const scorer = selectedClip.showScorerAfterGoal ? now.scorer : null
               return <ScoreboardPreview presetId={aspectRatio} {...reelData.scoreboard} visible homeScore={now.home} awayScore={now.away}
                 clockOrPeriod={selectedClip.minuteMarker || undefined} scorerName={scorer?.scorerName} scorerSide={scorer?.side} />
