@@ -1,4 +1,5 @@
 import "dotenv/config"
+import { clientKey, createRateLimiter } from "./rateLimit"
 import crypto from "node:crypto"
 import path from "node:path"
 import express from "express"
@@ -329,6 +330,9 @@ app.use("/api", (req, res, next) => {
   if (req.method === "OPTIONS") { next(); return }
   // /api/auth/* is public (login/register endpoints handled above).
   if (req.path.startsWith("/auth/")) { next(); return }
+  // Free-music search is public (no account needed to add music); it has its
+  // own per-visitor limit below.
+  if (req.method === "GET" && req.path === "/music/search") { next(); return }
 
   // If no auth sources exist at all, allow the request through.
   if (!BETA_TOKEN && !USERS_RAW && !dbHasUsers()) { next(); return }
@@ -501,7 +505,12 @@ app.use("/renders", express.static(rendersDir, { maxAge: "365d", immutable: true
 // ── GET /api/music/search ─────────────────────────────────────────────────────
 // Proxy to Jamendo so the client ID is kept server-side (Railway env var).
 // Query params: q (search text), limit (max 50, default 20)
+const musicSearchAllowed = createRateLimiter(60, 60_000)
 app.get("/api/music/search", async (req, res) => {
+  if (!musicSearchAllowed(clientKey(req.headers["x-forwarded-for"], req.socket.remoteAddress))) {
+    res.status(429).json({ error: "Too many music searches. Try again in a minute." } as ErrorResponse)
+    return
+  }
   const clientId = process.env.JAMENDO_CLIENT_ID
   if (!clientId) {
     res.status(503).json({ error: "JAMENDO_CLIENT_ID is not configured on the server" } as ErrorResponse)
