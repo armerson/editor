@@ -118,7 +118,8 @@ export const IntroCard: React.FC<IntroCardProps> = ({
   // ── Per-element entrance animations (relative to card appearing) ──────────
   // At 30fps, 1.2 s = 36 frames. We start counting from TRANSITION_FRAMES when
   // the card is fully visible.
-  const animFrame = Math.max(0, frame - TRANSITION_FRAMES);
+  // Start moving while the card fades up, not after.
+  const animFrame = Math.max(0, frame - 3);
 
 
   // ── Badge URL resolution ───────────────────────────────────────────────────
