@@ -48,7 +48,7 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
     let live = true
     setSupport(null)
     loadRenderer().then((m) => m.checkLocalRender(presetId, quality)).then((s) => { if (live) setSupport(s) })
-      .catch(() => { if (live) setSupport({ ok: false, reason: "Couldn't load the video maker." }) })
+      .catch(() => { if (live) setSupport({ ok: false, reason: "Couldn't load the video maker. Refresh the page (your reel comes back) and try again." }) })
     return () => { live = false }
   }, [presetId, quality])
 
