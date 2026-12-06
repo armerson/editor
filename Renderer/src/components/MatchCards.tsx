@@ -7,7 +7,7 @@ import { AbsoluteFill, Img, interpolate, useCurrentFrame, useVideoConfig } from 
 import type { CardBackgroundData, LineupPlayer, LineupsCardData, MatchStatRow, MatchStatsCardData } from '../types/reel';
 import { CardBackground, hasCustomBackground } from './CardBackground';
 import { cardTeamName, sheetName } from '../lib/lineupNames';
-import { readableAccent } from '../lib/cardColours';
+import { barAccent, readableAccent } from '../lib/cardColours';
 import { BadgeImage } from './BadgeImage';
 import { safeArea } from '../lib/safeArea';
 
@@ -200,12 +200,12 @@ export const StatsCard: React.FC<MatchStatsCardData & Teams & { durationFrames: 
           <span style={{ ...ellipsis, fontSize: Math.round(font * 0.72), fontWeight: 600, letterSpacing: Math.round(1.5 * s), textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>{r.label}</span>
           <span style={{ fontWeight: 800, color: awayLeads ? '#fff' : 'rgba(255,255,255,0.75)', minWidth: px(120), textAlign: 'right' }}>{formatStat(r.away, r.unit)}</span>
         </div>
-        <div style={{ display: 'flex', gap: px(6), height: px(10), marginTop: px(8) }}>
+        <div style={{ display: 'flex', gap: px(6), height: px(14), marginTop: px(8) }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end', background: 'rgba(255,255,255,0.07)', borderRadius: px(6), overflow: 'hidden' }}>
-            <div style={{ width: `${homeBar * 100 * grow}%`, background: accent, opacity: awayLeads ? 0.6 : 1, borderRadius: px(6) }} />
+            <div style={{ width: `${homeBar * 100 * grow}%`, background: barAccent(accentColor || ACCENT, background), borderRadius: px(6) }} />
           </div>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-start', background: 'rgba(255,255,255,0.07)', borderRadius: px(6), overflow: 'hidden' }}>
-            <div style={{ width: `${awayBar * 100 * grow}%`, background: background?.style === 'colour' ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.75)', opacity: homeLeads ? 0.6 : 1, borderRadius: px(6) }} />
+            <div style={{ width: `${awayBar * 100 * grow}%`, background: background?.style === 'colour' ? 'rgba(255,255,255,0.45)' : '#ffffff', borderRadius: px(6) }} />
           </div>
         </div>
       </div>

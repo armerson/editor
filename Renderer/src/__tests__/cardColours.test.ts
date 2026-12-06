@@ -41,3 +41,16 @@ describe('badge shape', () => {
     expect(shapeFromCorners([white, [30, 60, 150, 255], white, white])).toBe('free');
   });
 });
+
+describe('bar colour', () => {
+  it('lifts a dark club colour a little (still blue), white on a club-colour card', async () => {
+    const { barAccent, luminance } = await import('../lib/cardColours');
+    const bar = barAccent('#244a9b');
+    expect(bar).not.toBe('#244a9b');
+    const n = parseInt(bar.slice(1), 16);
+    expect(n & 255).toBeGreaterThan(((n >> 16) & 255) + 60); // clearly blue
+    expect(luminance(bar)!).toBeLessThan(0.2); // less washed-out than text colour
+    expect(barAccent('#244a9b', { style: 'colour', color: '#244a9b' })).toBe('#ffffff');
+    expect(barAccent('#facc15')).toBe('#facc15');
+  });
+});

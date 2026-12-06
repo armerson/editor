@@ -44,3 +44,15 @@ export function readableAccent(accent: string, background?: CardBackgroundData):
   }
   return mixWithWhite(accent, 0.9);
 }
+
+/**
+ * The club colour for bars and fills: a dark colour only lightly lifted (it
+ * needn't be as light as text to stand out, and stays recognisably the club
+ * colour); white on a club-colour background.
+ */
+export function barAccent(accent: string, background?: CardBackgroundData): string {
+  if (background?.style === 'colour') return '#ffffff';
+  const lum = luminance(accent);
+  if (lum == null || lum >= 0.12) return accent;
+  return mixWithWhite(accent, 0.18);
+}
