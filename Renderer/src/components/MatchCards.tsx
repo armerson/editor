@@ -96,12 +96,15 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   const pad = { y: px(50), x: px(40) };
   const colW = (width - pad.x * 2 - px(40)) / 2;
   // Space left for the starters after the title, header and subs, in px.
-  const subsH = hasSubs ? px(120) : 0;
+  // Narrow columns (square, vertical) need more lines for the same subs.
+  const subsLines = wide ? 3 : 5;
+  const subsH = hasSubs ? px(wide ? 140 : 220) : 0;
   const listSpace = height - pad.y * 2 - px(36 + 17 + 28) - headerH - px(18) - subsH;
   const rowH = Math.max(px(30), Math.min(px(84), Math.floor(listSpace / rows)));
   // Names are "A. Surname"; about 13 characters' width must fit the column.
   const font = Math.min(Math.round(rowH * 0.5), Math.round(colW / 13));
-  const subsFont = Math.max(px(22), Math.round(font * 0.72));
+  // About a fifth bigger than before, so the subs read on a phone.
+  const subsFont = Math.max(px(26), Math.round(font * 0.86));
 
   const column = (side: 'home' | 'away', team: string, badgeUrl: string | undefined, squad: ReturnType<typeof splitSquad>, delay: number) => (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', ...fadeUp(delay) }}>
@@ -126,7 +129,7 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
           </div>
         ))}
         {squad.subs.length > 0 && (
-          <div style={{ marginTop: px(16), fontSize: subsFont, lineHeight: 1.4, color: 'rgba(255,255,255,0.7)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', ...fadeUp(delay + 18) }}>
+          <div style={{ marginTop: px(16), fontSize: subsFont, lineHeight: 1.4, color: 'rgba(255,255,255,0.7)', display: '-webkit-box', WebkitLineClamp: subsLines, WebkitBoxOrient: 'vertical', overflow: 'hidden', ...fadeUp(delay + 18) }}>
             <b style={{ color: '#fff', letterSpacing: px(1) }}>SUBS </b>
             {squad.subs.map((p, i) => (
               // Lines break between subs, never inside one.
