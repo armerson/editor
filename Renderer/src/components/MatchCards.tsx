@@ -6,6 +6,7 @@ import React from 'react';
 import { AbsoluteFill, Img, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { CardBackgroundData, LineupPlayer, LineupsCardData, MatchStatRow, MatchStatsCardData } from '../types/reel';
 import { CardBackground, hasCustomBackground } from './CardBackground';
+import { sheetName } from '../lib/lineupNames';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const BG = '#0a0a0f';
@@ -39,8 +40,14 @@ function useCard(durationFrames: number) {
   return { frame, width, height, s, px: (n: number) => Math.round(n * s), opacity, fadeUp };
 }
 
-function Badge({ src, size, name }: { src?: string; size: number; name?: string }) {
-  if (src) return <Img src={src} delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS} style={{ width: size, height: size, objectFit: 'contain', flexShrink: 0 }} />;
+function Badge({ src, size, name, framed = false }: { src?: string; size: number; name?: string; framed?: boolean }) {
+  // `framed`: the intro card's circle, so a badge on a white square shows as a clean disc.
+  if (src) return (
+    <Img src={src} delayRenderTimeoutInMilliseconds={IMG_TIMEOUT_MS} style={{
+      width: size, height: size, objectFit: 'contain', flexShrink: 0,
+      ...(framed ? { borderRadius: '50%', background: 'rgba(255,255,255,0.03)', boxShadow: '0 6px 24px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.12)' } : {}),
+    }} />
+  );
   const initials = (name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
   return (
     <div style={{ width: size, height: size, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: Math.round(size / 2.8), fontWeight: 800, color: 'rgba(255,255,255,0.55)', flexShrink: 0 }}>
@@ -66,36 +73,67 @@ export function splitSquad(players: LineupPlayer[]): { starters: LineupPlayer[];
 export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: number; background?: CardBackgroundData }> = ({
   home, away, homeFormation, awayFormation, homeTeam = 'Home', awayTeam = 'Away', homeBadgeUrl, awayBadgeUrl, accentColor, durationFrames, background,
 }) => {
-  const { height, px, opacity, fadeUp, s } = useCard(durationFrames);
+  const { width, height, px, opacity, fadeUp, s } = useCard(durationFrames);
   const accent = accentColor || ACCENT;
   const h = splitSquad(home);
   const a = splitSquad(away);
   const rows = Math.max(h.starters.length, a.starters.length, 1);
   const hasSubs = h.subs.length > 0 || a.subs.length > 0;
-  // Space left for the starters after the header (and subs line), in px.
-  // Padding (100) and the header (title, badge, name, formation: ~300) come off the top; subs need ~110.
-  const listSpace = height - px(100) - px(300) - (hasSubs ? px(110) : 0);
-  const rowH = Math.max(px(30), Math.min(px(62), Math.floor(listSpace / rows)));
-  const font = Math.round(rowH * 0.5);
+  // Landscape puts each badge beside its team name, leaving more height for
+  // the names; square and vertical stack them, with a bigger badge on vertical.
+  const wide = width >= height * 1.2;
+  const badge = wide ? px(120) : height > width * 1.3 ? px(170) : px(120);
+  const headerH = wide ? badge : badge + px(14 + 46 + 38);
+  const pad = { y: px(50), x: px(40) };
+  const colW = (width - pad.x * 2 - px(40)) / 2;
+  // Space left for the starters after the title, header and subs, in px.
+  const subsH = hasSubs ? px(120) : 0;
+  const listSpace = height - pad.y * 2 - px(26 + 28) - headerH - px(18) - subsH;
+  const rowH = Math.max(px(30), Math.min(px(84), Math.floor(listSpace / rows)));
+  // Names are "A. Surname"; about 13 characters' width must fit the column.
+  const font = Math.min(Math.round(rowH * 0.5), Math.round(colW / 13));
+  const subsFont = Math.max(px(22), Math.round(font * 0.72));
 
-  const column = (side: 'home' | 'away', team: string, badge: string | undefined, formation: string | undefined, squad: ReturnType<typeof splitSquad>, delay: number) => (
+  const column = (side: 'home' | 'away', team: string, badgeUrl: string | undefined, formation: string | undefined, squad: ReturnType<typeof splitSquad>, delay: number) => (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', ...fadeUp(delay) }}>
-      <Badge src={badge} size={px(110)} name={team} />
-      <div style={{ ...ellipsis, maxWidth: '100%', marginTop: px(14), fontSize: px(38), fontWeight: 800, letterSpacing: px(1), textTransform: 'uppercase' }}>{team}</div>
-      <div style={{ height: px(34), marginTop: px(4), fontSize: px(26), color: 'rgba(255,255,255,0.5)', fontVariantNumeric: 'tabular-nums' }}>{formation ?? ''}</div>
-      <div style={{ width: '100%', maxWidth: px(560), marginTop: px(14) }}>
+      {wide ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: px(22), maxWidth: '100%', height: headerH }}>
+          <Badge src={badgeUrl} size={badge} name={team} framed />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ ...ellipsis, fontSize: px(40), fontWeight: 800, letterSpacing: px(1), textTransform: 'uppercase' }}>{team}</div>
+            {formation ? <div style={{ marginTop: px(4), fontSize: px(26), color: 'rgba(255,255,255,0.5)', fontVariantNumeric: 'tabular-nums' }}>{formation}</div> : null}
+          </div>
+        </div>
+      ) : (
+        <>
+          <Badge src={badgeUrl} size={badge} name={team} framed />
+          <div style={{ ...ellipsis, maxWidth: '100%', marginTop: px(14), fontSize: px(38), fontWeight: 800, letterSpacing: px(1), textTransform: 'uppercase' }}>{team}</div>
+          <div style={{ height: px(34), marginTop: px(4), fontSize: px(26), color: 'rgba(255,255,255,0.5)', fontVariantNumeric: 'tabular-nums' }}>{formation ?? ''}</div>
+        </>
+      )}
+      <div style={{ width: '100%', maxWidth: Math.min(colW, px(680)), marginTop: px(18) }}>
         {squad.starters.length === 0 ? (
           <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.35)', fontSize: px(26) }}>Line-up not added</div>
         ) : squad.starters.map((p, i) => (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: px(16), height: rowH, borderBottom: '1px solid rgba(255,255,255,0.07)', ...fadeUp(delay + 4 + i) }}>
-            <span style={{ width: Math.round(font * 2.1), textAlign: 'right', fontSize: font, fontWeight: 800, color: side === 'home' ? accent : 'rgba(255,255,255,0.7)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{p.number ?? ''}</span>
-            <span style={{ ...ellipsis, fontSize: font, fontWeight: 600 }}>{p.name}</span>
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: Math.round(font * 0.6), height: rowH, borderBottom: '1px solid rgba(255,255,255,0.07)', ...fadeUp(delay + 4 + i) }}>
+            <span style={{ width: Math.round(font * 1.6), textAlign: 'right', fontSize: font, fontWeight: 800, color: side === 'home' ? accent : 'rgba(255,255,255,0.7)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{p.number ?? ''}</span>
+            <span style={{ ...ellipsis, fontSize: font, fontWeight: 600 }}>{sheetName(p.name)}</span>
           </div>
         ))}
         {squad.subs.length > 0 && (
-          <div style={{ marginTop: px(14), fontSize: Math.round(px(22)), lineHeight: 1.35, color: 'rgba(255,255,255,0.55)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', ...fadeUp(delay + 18) }}>
-            <b style={{ color: 'rgba(255,255,255,0.75)' }}>Subs: </b>
-            {squad.subs.map((p) => (p.number ? `${p.number} ${p.name}` : p.name)).join(', ')}
+          <div style={{ marginTop: px(16), fontSize: subsFont, lineHeight: 1.4, color: 'rgba(255,255,255,0.7)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', ...fadeUp(delay + 18) }}>
+            <b style={{ color: '#fff', letterSpacing: px(1) }}>SUBS </b>
+            {squad.subs.map((p, i) => (
+              // Lines break between subs, never inside one.
+              <React.Fragment key={i}>
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {p.number ? <b style={{ color: side === 'home' ? accent : '#fff' }}>{p.number}&nbsp;</b> : null}
+                  {sheetName(p.name)}
+                  {i < squad.subs.length - 1 ? <span style={{ color: 'rgba(255,255,255,0.3)' }}>&nbsp;·</span> : null}
+                </span>
+                {' '}
+              </React.Fragment>
+            ))}
           </div>
         )}
       </div>
@@ -103,10 +141,10 @@ export const LineupsCard: React.FC<LineupsCardData & Teams & { durationFrames: n
   );
 
   return (
-    <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${px(50)}px ${px(40)}px`, overflow: 'hidden', justifyContent: 'center' }}>
+    <AbsoluteFill style={{ boxSizing: 'border-box', backgroundColor: BG, opacity, fontFamily: FONT, color: '#fff', padding: `${pad.y}px ${pad.x}px`, overflow: 'hidden', justifyContent: 'center' }}>
       <Backdrop bg={background} />
       <div style={{ position: 'relative', textAlign: 'center', fontSize: px(26), fontWeight: 800, letterSpacing: Math.round(8 * s), color: accent, ...fadeUp(0) }}>LINE-UPS</div>
-      <div style={{ position: 'relative', display: 'flex', gap: px(40), marginTop: px(24), minHeight: 0 }}>
+      <div style={{ position: 'relative', display: 'flex', gap: px(40), marginTop: px(28), minHeight: 0 }}>
         {column('home', homeTeam, homeBadgeUrl, homeFormation, h, 3)}
         <div style={{ width: 1, background: 'linear-gradient(180deg, transparent, rgba(255,255,255,0.14), transparent)' }} />
         {column('away', awayTeam, awayBadgeUrl, awayFormation, a, 7)}
