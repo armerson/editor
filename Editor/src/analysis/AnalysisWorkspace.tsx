@@ -349,10 +349,12 @@ export function AnalysisWorkspace({ active }: Props) {
     setAuto(0)
     try {
       const opts = { from: time, to, start: centre, ringRadius, fps: source?.fps, signal: ctrl.signal, onProgress: (f: number) => setAuto(Math.min(1, f)) }
-      // VitTrack (on-device AI) first; the classic tracker if it can't run
-      // here. ?tracker=classic forces the classic one, for comparing.
+      // The classic tracker (starting from the player's measured size) matched
+      // VitTrack on the benchmarks and is faster with no download, so it's the
+      // default. ?tracker=vit tries VitTrack (on-device AI), e.g. to compare on
+      // real footage; the classic tracker takes over if it can't run.
       let res: Awaited<ReturnType<typeof trackOnDevice>> | null = null
-      if (new URLSearchParams(window.location.search).get("tracker") !== "classic") {
+      if (new URLSearchParams(window.location.search).get("tracker") === "vit") {
         try {
           const { trackWithVit } = await import("./vitFollow")
           res = await trackWithVit(src, opts)

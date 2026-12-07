@@ -5,6 +5,7 @@
 // ~15 ms a frame (seeking costs ~30 ms anyway), adds ~2 MB, and on a software
 // GPU adapter it took 2.2 s per frame instead of 21 ms.
 import { LOST_AFTER, contentBox, type TrackResult } from "./tracker"
+import { fitOnVideo } from "./playerFit"
 import { VitTracker, boxFromRing, feetOf, type GrabCrop, type VitRunner } from "./vitTrack"
 
 const MODEL_URL = "/models/vittrack.onnx"
@@ -69,7 +70,12 @@ export async function trackWithVit(src: string, opts: {
   let ms = 0, runs = 0
   try {
     await seekTo(frameT(n))
-    const tracker = new VitTracker(run, grab, boxFromRing(toV(opts.start), (opts.ringRadius / box.w) * VW), { w: VW, h: VH })
+    // Start from the player's measured box (not the ring's size), keeping the
+    // ring's offset from their feet as the coach drew it.
+    const drawn = toV(opts.start), ringPx = (opts.ringRadius / box.w) * VW
+    const fit = fitOnVideo(video, drawn, ringPx)
+    const shift = fit ? { x: drawn.x - fit.feet.x, y: drawn.y - fit.feet.y } : { x: 0, y: 0 }
+    const tracker = new VitTracker(run, grab, fit?.box ?? boxFromRing(drawn, ringPx), { w: VW, h: VH })
     let nextOut = opts.from + every, unsureSince: number | null = null
     const last = Math.floor(opts.to * fps)
     while (++n <= last) {
@@ -86,7 +92,7 @@ export async function trackWithVit(src: string, opts: {
         continue
       }
       unsureSince = null
-      if (t >= nextOut - 0.01) { out.points.push({ t, ...toF(feetOf(tracker.box)) }); nextOut = t + every }
+      if (t >= nextOut - 0.01) { const f = feetOf(tracker.box); out.points.push({ t, ...toF({ x: f.x + shift.x, y: f.y + shift.y }) }); nextOut = t + every }
       opts.onProgress?.((t - opts.from) / Math.max(0.1, opts.to - opts.from))
     }
   } finally {

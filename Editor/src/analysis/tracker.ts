@@ -10,6 +10,8 @@
 // The matching core is pure and tested (__tests__/tracker.test.ts).
 
 /** An RGB image (3 values per pixel). */
+import { fitOnVideo } from "./playerFit"
+
 export type Img = { w: number; h: number; data: Float32Array }
 
 export function toRGB(rgba: Uint8ClampedArray, w: number, h: number): Img {
@@ -301,15 +303,20 @@ export async function trackOnDevice(src: string, opts: {
   }
   const seekTo = (t: number) => new Promise<void>((res) => { video.onseeked = () => res(); video.currentTime = t })
 
-  const follower = new Follower(toV(opts.start), (opts.ringRadius / box.w) * VW, opts.from)
   await seekTo(opts.from)
+  // Start from the player's measured size, not the ring's: keep the ring's
+  // offset from the player's feet as the coach drew it.
+  const drawn = toV(opts.start), ringPx = (opts.ringRadius / box.w) * VW
+  const fit = fitOnVideo(video, drawn, ringPx)
+  const shift = fit ? { x: drawn.x - fit.feet.x, y: drawn.y - fit.feet.y } : { x: 0, y: 0 }
+  const follower = new Follower(fit?.feet ?? drawn, fit?.radius ?? ringPx, opts.from)
   const out: TrackResult = { points: [] }
   if (!follower.start(grab)) { video.removeAttribute("src"); video.load(); return out }
   let nextOut = opts.from + every
   const step = (t: number) => {
     if (!follower.next(t, grab)) { out.lostAt = follower.lostAt; return false }
     const f = follower.feet
-    if (t >= nextOut - 0.01 && f) { out.points.push({ t, ...toF(f) }); nextOut = t + every }
+    if (t >= nextOut - 0.01 && f) { out.points.push({ t, ...toF({ x: f.x + shift.x, y: f.y + shift.y }) }); nextOut = t + every }
     opts.onProgress?.((t - opts.from) / Math.max(0.1, opts.to - opts.from))
     return true
   }

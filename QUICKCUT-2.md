@@ -265,6 +265,36 @@ The coaching video is `render/AnalysisReel.tsx` (Remotion); `buildReel` and `cli
   `trackOffline.test.ts`): easy clip 48/48 positions within 3 px; hard clip
   (small players, same-kit team-mate crossing, opponent in front, fast camera
   swings, heavy compression) 41/46 on target in the browser, previously 6/47.
+- **Auto-follow, round 2** (December 2026), after reviewing NanoTrack,
+  VitTrack (OpenCV Zoo), YOLOX, ByteTrack, trackflow and
+  YOLO-ByteTrack-ONNX-Web:
+  - **Starts from the player's measured size** (`playerFit.ts`): the first
+    frame around the ring is split into grass and not-grass, and the patch
+    nearest the ring is the player. Both trackers had followed passing
+    team-mates when the ring was drawn bigger than the player (a 19 px ring
+    assumes a 38 px body; the hard clip's players are ~20 px). The ring keeps
+    its offset from the feet as drawn.
+  - **Motion gate and speed cap** (from SORT/ByteTrack): a match further away
+    than a sprint allows is refused, and one bad frame can no longer set an
+    impossible running speed (it had sent the ring off at 256 px/s). While
+    unsure the guessed speed fades and the search widens.
+  - **Every frame, one at a time** (seeking), not playback, so busy phones
+    can't skip frames.
+  - Results, hard clip: offline across ring sizes 16–24 px, 232–233 of 234
+    frames on target and 0 wrong (was 75–212, lost at 4 of 6 sizes). In the
+    app (Chromium): 39/39 positions on target, 5–6 px, 8.2 s for 8 s of video.
+  - **VitTrack** (`vitTrack.ts`, `vitFollow.ts`; Apache-2.0 code and weights,
+    0.7 MB; a port of OpenCV's TrackerVit matching it to ~3 px) runs on the
+    device with ONNX Runtime Web (WebAssembly, loaded only when used; served
+    from `/ort/` and `/models/`). With the same fitted start it scored 40/40
+    in the app, but took 12.7 s and downloads ~3.6 MB, so it is **not the
+    default**: `?tracker=vit` turns it on to compare on real footage. WebGPU
+    was measured and left out (no gain for a model this small; 2.2 s a frame
+    on a software adapter). It must see every frame (every 2nd: lost in 2 s).
+  - Not used: YOLO11/12 weights (AGPL-3.0); NanoTrack (weights trained only
+    on GOT-10k, a non-commercial dataset, and no lost-player score); YOLOX-Nano
+    + ByteTrack (players on wide Veo shots are too small at 416 px without
+    slow tiling). All synthetic so far: **to be checked on real Veo clips.**
 
 ### Tests and checks
 
