@@ -114,6 +114,9 @@ export function adapt(tpl: Img, fresh: Img, original: Img): Img {
   return { ...tpl, data }
 }
 
+/** A sprint, in body heights per second (~8 m/s for a 1.8 m player is ~4.5). */
+export const SPRINT_BODIES_PER_S = 4.5
+
 /** A match is doubtful when it's this much worse than the recent good ones. */
 export const DOUBT_RATIO = 2.2
 export const DOUBT_MIN = 16
@@ -168,6 +171,8 @@ export class Follower {
   }
 
   private size() { return { bodyW: this.bodyW, bodyH: this.bodyH, k: this.k } }
+  /** While coasting, the guessed running speed fades (half every ~0.7 s): players slow, turn, stop. */
+  private slow(dt: number) { const f = Math.exp(-dt / 1); this.vel = { x: this.vel.x * f, y: this.vel.y * f } }
   /** The ground area used to measure camera movement: a wide strip around the player's feet. */
   private groundSize() { return { bodyW: this.bodyW * 3, bodyH: this.bodyH * 0.9, k: this.k } }
   private groundCentre() { return { x: this.body.x, y: this.body.y + this.bodyH * 0.6 } }
@@ -204,12 +209,21 @@ export class Follower {
     // Where the player should be: where they were, moved by the camera, plus their own running.
     const cam = this.cameraMove(grab)
     const predicted = { x: this.body.x + cam.x + this.vel.x * dt, y: this.body.y + cam.y + this.vel.y * dt }
-    const radius = this.radius0 * (this.doubtSince != null ? 1.6 : 1) + Math.hypot(this.vel.x, this.vel.y) * dt * k * 0.5
+    // While unsure, look wider the longer the player has been hidden (like a
+    // Kalman filter's growing uncertainty), up to about two body heights.
+    const hidden = this.doubtSince != null || this.confusedSince != null ? t - (this.doubtSince ?? this.confusedSince!) : 0
+    const radius = this.radius0 * (this.doubtSince != null ? 1.6 : 1) * (1 + Math.min(1.5, hidden * 1.5)) + Math.hypot(this.vel.x, this.vel.y) * dt * k * 0.5
     const { img, sx, sy } = grab(predicted, radius, this.size())
     const m = findPlayer(img, this.tpl!, (predicted.x - sx) * k, (predicted.y - sy) * k, radius, Math.max(6, this.good * 1.5))
     // Doubtful only when the match is poor *and* doesn't stand out from the grass
     // (fast pans blur small players, but they still stand out).
-    const doubtful = m.raw > Math.max(DOUBT_MIN, this.good * DOUBT_RATIO) && !standsOut(m.raw, m.field)
+    // Motion gate (as SORT/ByteTrack): a match further from where the player
+    // could have got to than a sprint allows is someone else (a team-mate
+    // crossing): don't take it, and don't learn a running speed from it.
+    const maxSpeed = this.bodyH * SPRINT_BODIES_PER_S
+    const gate = this.bodyH * 0.35 + maxSpeed * (dt + hidden)
+    const off = Math.hypot(sx + m.x / k - predicted.x, sy + m.y / k - predicted.y)
+    const doubtful = (m.raw > Math.max(DOUBT_MIN, this.good * DOUBT_RATIO) && !standsOut(m.raw, m.field)) || off > gate
     // Two look-alikes close together: looks can't tell them apart, so keep to
     // the player's running line until they separate, then take the one on it.
     // A look-alike close by: become unsure as soon as it's near, and stay unsure
@@ -224,15 +238,19 @@ export class Follower {
       this.confusedSince ??= t
       if (t - this.confusedSince > CONFUSED_AFTER) { this.lostAt = this.confusedSince; return false }
       this.body = predicted // keep to the running line (camera movement included)
+      this.slow(dt)
     } else if (doubtful) {
       this.doubtSince ??= t
       if (t - this.doubtSince > LOST_AFTER) { this.lostAt = this.doubtSince; return false }
       this.body = predicted // coast on the running line through a brief overlap or blur
+      this.slow(dt)
     } else {
       this.doubtSince = null; this.confusedSince = null
       const found = { x: sx + m.x / k, y: sy + m.y / k }
       // Running speed on the ground: the move on screen minus the camera's move.
-      this.vel = { x: this.vel.x * 0.6 + ((found.x - this.body.x - cam.x) / dt) * 0.4, y: this.vel.y * 0.6 + ((found.y - this.body.y - cam.y) / dt) * 0.4 }
+      const v = { x: this.vel.x * 0.6 + ((found.x - this.body.x - cam.x) / dt) * 0.4, y: this.vel.y * 0.6 + ((found.y - this.body.y - cam.y) / dt) * 0.4 }
+      const sp = Math.hypot(v.x, v.y), cap = this.bodyH * SPRINT_BODIES_PER_S
+      this.vel = sp > cap ? { x: (v.x / sp) * cap, y: (v.y / sp) * cap } : v
       this.body = found
       this.frames++
       if (this.frames <= 10) this.baseline = Math.min(this.baseline === Infinity ? m.raw : this.baseline, m.raw) * 0.5 + m.raw * 0.5
@@ -257,7 +275,7 @@ export class Follower {
  * from `from` to `to` seconds. Returns the ring centre every `every` seconds.
  */
 export async function trackOnDevice(src: string, opts: {
-  from: number; to: number; start: { x: number; y: number }; ringRadius: number
+  from: number; to: number; start: { x: number; y: number }; ringRadius: number; fps?: number
   every?: number; signal?: AbortSignal; onProgress?: (f: number) => void
 }): Promise<TrackResult> {
   const every = opts.every ?? 0.2
@@ -297,28 +315,15 @@ export async function trackOnDevice(src: string, opts: {
   }
 
   try {
-    const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number }
-    if (v.requestVideoFrameCallback) {
-      // Play the hidden copy and look at every frame as it's shown.
-      await new Promise<void>((resolve) => {
-        const done = () => { video.pause(); resolve() }
-        const onFrame = (_: number, meta: { mediaTime: number }) => {
-          if (opts.signal?.aborted) return done()
-          if (meta.mediaTime > opts.from && !step(meta.mediaTime)) return done()
-          if (meta.mediaTime >= opts.to - 0.02 || video.ended) return done()
-          v.requestVideoFrameCallback!(onFrame)
-        }
-        v.requestVideoFrameCallback!(onFrame)
-        video.onended = done
-        video.playbackRate = 1 // every frame: skipping frames during fast pans loses the player
-        void video.play().catch(() => done())
-      })
-    } else {
-      for (let t = opts.from + 0.08; t <= opts.to + 1e-6; t += 0.08) {
-        if (opts.signal?.aborted) break
-        await seekTo(t)
-        if (!step(t)) break
-      }
+    // Every frame, one at a time (seeking to the middle of each): playing the
+    // video instead lets a busy phone skip frames, and a skipped frame during
+    // a crossing is when the ring jumps to the other player.
+    const fps = opts.fps && opts.fps > 5 ? opts.fps : 25
+    for (let n = Math.floor(opts.from * fps) + 1; (n + 0.5) / fps <= opts.to + 1e-6; n++) {
+      if (opts.signal?.aborted) break
+      const t = (n + 0.5) / fps
+      await seekTo(t)
+      if (!step(t)) break
     }
   } finally {
     video.pause(); video.removeAttribute("src"); video.load()

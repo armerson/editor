@@ -348,14 +348,14 @@ export function AnalysisWorkspace({ active }: Props) {
     autoAbort.current = ctrl
     setAuto(0)
     try {
-      const opts = { from: time, to, start: centre, ringRadius, signal: ctrl.signal, onProgress: (f: number) => setAuto(Math.min(1, f)) }
+      const opts = { from: time, to, start: centre, ringRadius, fps: source?.fps, signal: ctrl.signal, onProgress: (f: number) => setAuto(Math.min(1, f)) }
       // VitTrack (on-device AI) first; the classic tracker if it can't run
       // here. ?tracker=classic forces the classic one, for comparing.
       let res: Awaited<ReturnType<typeof trackOnDevice>> | null = null
       if (new URLSearchParams(window.location.search).get("tracker") !== "classic") {
         try {
           const { trackWithVit } = await import("./vitFollow")
-          res = await trackWithVit(src, { ...opts, fps: source?.fps })
+          res = await trackWithVit(src, opts)
         } catch (err) {
           if (ctrl.signal.aborted) throw err
           console.warn("VitTrack unavailable, using the classic tracker", err)
