@@ -7,11 +7,18 @@ import { RenderLimitError, getRenderStatus, startRender } from "./lib/renderApi"
 import { isFirebaseConfigured, uploadMediaToStorage } from "./firebase"
 import { idbSave, idbGet, idbDelete } from "./idb"
 import { validateProjectForExport } from "./lib/validateProject"
-import type { AspectRatioPreset, Clip, ClipRole, ClubProfile, GoalEvent, IntroData, OutroData, ProjectData, RenderState, ScoreboardData } from "./types"
+import type { AspectRatioPreset, CardBackgroundState, Clip, ClipRole, ClubProfile, GoalEvent, IntroData, OutroData, ProjectData, RenderState, ScoreboardData } from "./types"
+import { DEFAULT_CARD_BACKGROUND } from "./types"
 import { ClubProfilePanel } from "./components/ClubProfilePanel"
 import { useClubProfiles } from "./hooks/useClubProfiles"
 import { CardPreview, ScoreboardPreview } from "./components/ReelOverlays"
+import { LineupsPanel, StatsPanel } from "./components/MatchCardsPanels"
+import { describePatch, parseHighlightsContext, type HighlightsPatch } from "./lib/highlightsContext"
+import { askSitePermission } from "./lib/sitePermission"
+import { CardBackgroundPanel } from "./components/CardBackgroundPanel"
 import { projectJsonToHighlightReelData } from "../../Renderer/src/data/projectAdapter"
+import { cardFrames } from "../../Renderer/src/components/CardSlots"
+import { DEFAULT_LINEUPS, DEFAULT_STATS, DEFAULT_STAT_ROWS, lineupsFromProject, statsFromProject, type LineupsState, type StatsState } from "./lib/matchCards"
 import { scoreAt } from "./lib/score"
 import { AspectRatioPicker } from "./components/AspectRatioPicker"
 import { ValidationPanel } from "./components/ValidationPanel"
@@ -27,10 +34,11 @@ import { MoreOptions } from "./components/ui"
 import { GoalClipsPanel } from "./components/GoalClipsPanel"
 import { arrayMove } from "@dnd-kit/sortable"
 import { withReplays } from "../../Renderer/src/lib/replays"
-import { buildReelPlan, clipAtReelTime, clipReelSeconds, isNormalRole, type PlaybackClip } from "./lib/reelPlan"
+import { buildReelPlan, cardStarts, clipAtReelTime, clipReelSeconds, isNormalRole, reelPointAt, type PlaybackClip } from "./lib/reelPlan"
 import {
   DEFAULT_INTRO, DEFAULT_OUTRO, buildDeviceProject, buildProjectSnapshot, outroScore, parseProject,
   remoteOf, safeFileName, shareCaption, type EditorState, type MusicState,
+  cardBackgroundFromProject,
 } from "./lib/projectFile"
 import { formatTime } from "./lib/format"
 import { StepNav, type Step } from "./components/StepNav"
@@ -38,8 +46,13 @@ import { StorageTidy } from "./components/StorageTidy"
 import { ExploreTools } from "./components/ExploreTools"
 import { PromoCard } from "./components/PromoCard"
 import { promotionFor } from "./lib/promotions"
-import { imageFileToDataUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
+import { imageFileToDataUrl, shrinkImageUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
+import { cleanClipZoom, clipZoomBox } from "../../Renderer/src/lib/clipZoom"
+import { cleanFraming, cleanSourceAspect, framingObjectPosition } from "../../Renderer/src/lib/clipFraming"
+import { GOAL_FLASH_SECONDS } from "../../Renderer/src/components/ScorerLabel"
+import { GLOW_UP_FILTER } from "../../Renderer/src/lib/glowUp"
+import { cleanClipVolume, cleanMutedMoments, isMutedAt } from "../../Renderer/src/lib/clipAudio"
 
 // Storage keys are unchanged from QuickCut 1 so saved projects still load.
 const PROJECT_STORAGE_KEY = "ambassadors-fc-highlight-editor-project"
@@ -68,7 +81,18 @@ export default function App({ active = true }: { active?: boolean }) {
   const [music, setMusicState] = useState<MusicState>(DEFAULT_MUSIC)
   const setMusic = (patch: Partial<MusicState>) => setMusicState((m) => ({ ...m, ...patch }))
   const [projectTitle, setProjectTitle] = useState("Untitled Project")
+  const [lineups, setLineups] = useState<LineupsState>(() => ({ ...DEFAULT_LINEUPS }))
+  const [cardBackground, setCardBackground] = useState<CardBackgroundState>(() => ({ ...DEFAULT_CARD_BACKGROUND }))
+  const [stats, setStats] = useState<StatsState>(() => ({ ...DEFAULT_STATS, rows: DEFAULT_STAT_ROWS.map((r) => ({ ...r })) }))
   const [aspectRatio, setAspectRatio] = useState<AspectRatioPreset>("landscape")
+  const [glowUp, setGlowUp] = useState(false)
+  // The timeline hint shows until the coach has used the timeline once (on this device).
+  const [timelineUsed, setTimelineUsed] = useState<boolean>(() => { try { return localStorage.getItem("quickcut-timeline-used") === "1" } catch { return false } })
+  const markTimelineUsed = () => {
+    if (timelineUsed) return
+    setTimelineUsed(true)
+    try { localStorage.setItem("quickcut-timeline-used", "1") } catch { /* private mode */ }
+  }
   const [settings, setSettingsState] = useState<EditorSettings>(loadSettings)
   const setSettings = (patch: Partial<EditorSettings>) => setSettingsState((s) => { const next = { ...s, ...patch }; saveSettings(next); return next })
 
@@ -81,24 +105,32 @@ export default function App({ active = true }: { active?: boolean }) {
   const [showOutroCard, setShowOutroCard] = useState(false)
   const [pendingGoal, setPendingGoal] = useState<{ clipId: string; timeInClip: number } | null>(null)
   const [videoCurrentTime, setVideoCurrentTime] = useState(0)
+  // Which clip videoCurrentTime belongs to: it lags a clip change by a moment.
+  const [videoTimeClipId, setVideoTimeClipId] = useState<string | null>(null)
   const [currentReelTime, setCurrentReelTime] = useState(0)
   const [toastText, setToastText] = useState<string | null>(null)
   const [step, setStep] = useState<Step>("clips")
-  const [autoSaveStatus, setAutoSaveStatus] = useState<"saved" | "pending" | null>(null)
-  const [draftBanner, setDraftBanner] = useState<"visible" | "dismissed" | null>(null)
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"saved" | "pending" | "failed" | null>(null)
+  // "restoring" while the last reel is loaded back in (autosave waits), then
+  // "restored" for the note that says so.
+  const [draftBanner, setDraftBanner] = useState<"restoring" | "restored" | "dismissed" | null>(null)
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [renderState, setRenderState] = useState<RenderState>(IDLE_RENDER)
   const [uploadNote, setUploadNote] = useState<string | null>(null)
-  const { incrementRendersUsed, refreshUser } = useAuth()
+  const { incrementRendersUsed, refreshUser, signedIn, requestSignIn } = useAuth()
   const { profiles: clubProfiles, addProfile: addClubProfile, deleteProfile: deleteClubProfile } = useClubProfiles()
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
-  const imageTargetRef = useRef<{ kind: "badge"; side: "home" | "away" } | { kind: "sponsor"; index: number } | null>(null)
+  const imageTargetRef = useRef<{ kind: "badge"; side: "home" | "away" } | { kind: "sponsor"; index: number } | { kind: "background" } | null>(null)
   const musicInputRef = useRef<HTMLInputElement | null>(null)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  // Clip files still being written to this browser's storage; leaving now would lose them.
+  const [pendingSaves, setPendingSaves] = useState(0)
+  const relinkInputRef = useRef<HTMLInputElement | null>(null)
+  const relinkClipIdRef = useRef<string | null>(null)
   const [playError, setPlayError] = useState<string | null>(null)
 
   // ── Preview player refs (two video elements: one plays, one preloads) ───────
@@ -111,21 +143,32 @@ export default function App({ active = true }: { active?: boolean }) {
   const reelStartTimeRef = useRef(0)
   const outroStartTimeRef = useRef(0)
   const musicStartedThisReelRef = useRef(false)
+  // After skipping into a card, when it ends (performance.now() ms); null = show all of it.
+  const cardEndsAtRef = useRef<number | null>(null)
+  // Bumped on each skip, so a card already showing restarts its timer.
+  const [seekNonce, setSeekNonce] = useState(0)
   const rafIdRef = useRef(0)
   // Latest values for the animation-frame loop, without re-subscribing it.
-  const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0 })
+  const live = useRef({ isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: 0, outroSeconds: 0, outroStart: 0 })
 
   // ── Derived ─────────────────────────────────────────────────────────────────
-  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, credit: settings.credit }
-  const effectiveIntroDuration = introEnabled ? intro.durationSeconds : 0
-  const effectiveOutroDuration = outro.enabled ? outro.durationSeconds : 0
+  const editorState: EditorState = { projectTitle, aspectRatio, clips, intro, introEnabled, outro, scoreboard, goals, music, replaySlowMotion: settings.replaySlowMotion, replayLength: settings.replayLength, credit: settings.credit, glowUp, lineups, stats, cardBackground }
+  const deviceProject = buildDeviceProject(editorState)
+  // What the renderer will draw (intro, line-ups, stats, outro, scoreboard), for the preview.
+  const reelData = projectJsonToHighlightReelData(deviceProject, { videoBasePath: "/" })
+  // The intro slot is the intro card + line-ups; the outro slot is match stats + the outro card.
+  // Lengths come from the renderer's own cardFrames, so the preview and the video match.
+  const slots = cardFrames(reelData, 30)
+  const effectiveIntroDuration = slots.intro / 30
+  const effectiveOutroDuration = slots.outro / 30
   const playbackClips = useMemo(
-    () => withReplays(clips, goals, { slowMotion: settings.replaySlowMotion }) as PlaybackClip[],
-    [clips, goals, settings.replaySlowMotion],
+    () => withReplays(clips, goals, { slowMotion: settings.replaySlowMotion, length: settings.replayLength }) as PlaybackClip[],
+    [clips, goals, settings.replaySlowMotion, settings.replayLength],
   )
   const plan = useMemo(() => buildReelPlan(playbackClips, effectiveIntroDuration, effectiveOutroDuration), [playbackClips, effectiveIntroDuration, effectiveOutroDuration])
   const { introRoleClips, normalClips, outroRoleClips, order: reelPlaybackOrder, startTimes: reelClipStartTimes, totalDuration: totalReelDuration } = plan
-  live.current = { isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: totalReelDuration, outroSeconds: effectiveOutroDuration }
+  const { outroStart: outroCardStart } = cardStarts(plan, effectiveOutroDuration)
+  live.current = { isPlayingReel, showIntroCard, showOutroCard, music, totalDuration: totalReelDuration, outroSeconds: effectiveOutroDuration, outroStart: outroCardStart }
 
   const clipStarts = useMemo(() => new Map(reelPlaybackOrder.map((c, i) => [c.id, reelClipStartTimes[i]])), [reelPlaybackOrder, reelClipStartTimes])
   const replaySecondsByClip = useMemo(() => {
@@ -141,14 +184,43 @@ export default function App({ active = true }: { active?: boolean }) {
   const computedScore = outroScore({ outro: { ...outro, finalScore: "" }, scoreboard, goals })
   const recentScorers = [...new Set(goals.map((g) => g.scorerName).filter((n) => n && n !== "Unknown"))].reverse()
 
-  const deviceProject = buildDeviceProject(editorState)
   const deviceValidationErrors = validateProjectForExport(deviceProject as unknown as ProjectData)
-  // What the renderer will draw (intro, outro, scoreboard), for the preview.
-  const reelData = projectJsonToHighlightReelData(deviceProject, { videoBasePath: "/" })
   const serverBusy = renderState.status === "submitting" || renderState.status === "queued" || renderState.status === "rendering"
   const fileName = safeFileName(projectTitle)
 
   // ── Small helpers ───────────────────────────────────────────────────────────
+  // A club website (or another app that opened QuickCut) can send this
+  // match's teams, badges, line-ups, sponsors and colour. The coach is asked
+  // once per site. Format: lib/highlightsContext.ts, docs/INTEGRATIONS.md.
+  const receiveContextRef = useRef<(patch: HighlightsPatch, origin: string) => void>(() => {})
+  receiveContextRef.current = (patch, origin) => {
+    void (async () => {
+      const shrink = async (url: string | undefined) => (url ? await shrinkImageUrl(url) : url)
+      const homeBadgeUrl = await shrink(patch.intro.homeBadgeUrl)
+      const awayBadgeUrl = await shrink(patch.intro.awayBadgeUrl)
+      const sponsors = patch.sponsorLogoUrls ? await Promise.all(patch.sponsorLogoUrls.map((u) => shrinkImageUrl(u))) : undefined
+      setIntro((prev) => ({ ...prev, ...patch.intro, ...(homeBadgeUrl ? { homeBadgeUrl } : {}), ...(awayBadgeUrl ? { awayBadgeUrl } : {}) }))
+      setScoreboard((prev) => ({ ...prev, ...patch.scoreboard }))
+      if (patch.lineups) setLineups((prev) => ({ ...prev, ...patch.lineups }))
+      if (sponsors) setOutro((prev) => ({ ...prev, sponsorLogoUrls: sponsors }))
+      setStep("match")
+      toast(`Added ${describePatch(patch)} from ${new URL(origin).host}`)
+    })()
+  }
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      const m = ev.data as { type?: string; payload?: unknown }
+      if (!m || m.type !== "quickcut:highlights-context" || ev.origin === window.location.origin) return
+      const patch = parseHighlightsContext(m.payload)
+      if (!patch) return
+      if (!askSitePermission(ev.origin, "add", "add match details (teams, badges, line-ups, sponsors) to your highlights")) return
+      receiveContextRef.current(patch, ev.origin)
+    }
+    window.addEventListener("message", onMessage)
+    window.opener?.postMessage({ type: "quickcut:ready", version: 1, workspace: "highlights" }, "*")
+    return () => window.removeEventListener("message", onMessage)
+  }, [])
+
   const toast = (msg: string) => {
     setToastText(msg)
     window.setTimeout(() => setToastText((t) => (t === msg ? null : t)), TOAST_MS)
@@ -174,14 +246,24 @@ export default function App({ active = true }: { active?: boolean }) {
       thumbnail: c.thumbnail ?? "",
       role: (c.role ?? "normal") as ClipRole,
       muteAudio: c.muteAudio ?? false,
+      zoom: cleanClipZoom(c.zoom),
+      replayZoom: cleanClipZoom(c.replayZoom),
+      framing: cleanFraming(c.framing),
+      sourceAspect: cleanSourceAspect(c.sourceAspect),
+      volume: cleanClipVolume(c.volume),
+      mutedMoments: cleanMutedMoments(c.mutedMoments),
     })))
     // Old projects used clubBadgeUrl for the home badge.
     const rawIntro = project.intro as IntroData & { clubBadgeUrl?: string }
     setIntro({ ...DEFAULT_INTRO, ...rawIntro, homeBadgeUrl: rawIntro.homeBadgeUrl ?? rawIntro.clubBadgeUrl ?? "", awayBadgeUrl: rawIntro.awayBadgeUrl ?? "", durationSeconds: rawIntro.durationSeconds || DEFAULT_INTRO.durationSeconds })
     if (project.outro) setOutro({ ...DEFAULT_OUTRO, ...project.outro, enabled: (project.outro.durationSeconds ?? 1) > 0, durationSeconds: project.outro.durationSeconds || DEFAULT_OUTRO.durationSeconds })
     setScoreboard(project.scoreboard)
+    setGlowUp(project.glowUp === true)
     setGoals(project.goals)
-    if (project.replay) setSettings({ replaySlowMotion: project.replay.slowMotion })
+    setLineups(lineupsFromProject(project.lineups))
+    setStats(statsFromProject(project.stats))
+    setCardBackground(cardBackgroundFromProject(project.cardBackground))
+    if (project.replay) setSettings({ replaySlowMotion: project.replay.slowMotion, replayLength: project.replay.length ?? "normal" })
     let track: MusicState["track"] = project.music.musicUrl ? { name: project.music.musicFileName || "Track", url: project.music.musicUrl } : null
     if (!track && project.music.musicFileName) {
       const file = await idbGet(MUSIC_IDB_KEY).catch(() => undefined)
@@ -218,12 +300,14 @@ export default function App({ active = true }: { active?: boolean }) {
     if (!project) { toast("No saved project"); return }
     try { await applyProjectToState(project); toast("Project loaded") } catch { toast("Load failed") }
   }
-  const handleRestoreDraft = async () => {
-    const project = parseProject(localStorage.getItem(DRAFT_STORAGE_KEY))
-    setDraftBanner("dismissed")
-    if (!project) return
-    await applyProjectToState(project)
-    toast("Draft restored")
+  // Start afresh: the saved reel is deleted and the page reloads empty. The
+  // flag stops the autosave on leaving the page from writing it straight back.
+  const discardingDraftRef = useRef(false)
+  const handleStartNewReel = () => {
+    if (!window.confirm("Start a new reel? This clears the reel you're working on (your clips stay on this device).")) return
+    discardingDraftRef.current = true
+    try { localStorage.removeItem(DRAFT_STORAGE_KEY) } catch { /* private mode */ }
+    window.location.reload()
   }
 
   const handleExportProject = () => {
@@ -235,23 +319,32 @@ export default function App({ active = true }: { active?: boolean }) {
     toast("Project exported")
   }
 
-  // On start: offer to carry on with the last session's work.
+  // On start: carry straight on with the last session's work (a refresh or a
+  // closed tab loses nothing). The note above the editor offers a new reel.
   useEffect(() => {
-    const project = parseProject(localStorage.getItem(DRAFT_STORAGE_KEY))
-    if (project && project.clips.length > 0) setDraftBanner("visible")
-    else applyLastBranding() // new reel: start with the club's usual badge, name and sponsors
+    let project: ReturnType<typeof parseProject> = null
+    try { project = parseProject(localStorage.getItem(DRAFT_STORAGE_KEY)) } catch { /* private mode */ }
+    if (project && project.clips.length > 0) {
+      setDraftBanner("restoring")
+      applyProjectToState(project)
+        .then(() => setDraftBanner("restored"))
+        .catch(() => { setDraftBanner("dismissed"); toast("Your last reel couldn't be reopened") })
+    } else applyLastBranding() // new reel: start with the club's usual badge, name and sponsors
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Autosave the draft 2 s after the last change, and when the page is hidden.
   const saveDraftRef = useRef(() => {})
-  saveDraftRef.current = () => { if (draftBanner !== "visible") setAutoSaveStatus(writeStorage(DRAFT_STORAGE_KEY) ? "saved" : null) }
+  saveDraftRef.current = () => {
+    if (draftBanner === "restoring" || discardingDraftRef.current) return
+    setAutoSaveStatus(writeStorage(DRAFT_STORAGE_KEY) ? "saved" : "failed")
+  }
   useEffect(() => {
-    if (draftBanner === "visible") return // don't overwrite the draft before it's restored or dismissed
+    if (draftBanner === "restoring") return // don't overwrite the draft before it's back
     setAutoSaveStatus("pending")
     const tid = window.setTimeout(() => saveDraftRef.current(), 2000)
     return () => window.clearTimeout(tid)
-  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, draftBanner])
+  }, [clips, intro, introEnabled, outro, scoreboard, goals, music, projectTitle, aspectRatio, settings.replaySlowMotion, settings.replayLength, glowUp, lineups, stats, cardBackground, draftBanner])
   useEffect(() => {
     const onHide = () => saveDraftRef.current()
     window.addEventListener("pagehide", onHide)
@@ -292,6 +385,9 @@ export default function App({ active = true }: { active?: boolean }) {
       ageGroup: intro.ageGroup,
       introDurationSeconds: intro.durationSeconds,
       scoreboardHomeTeamName: scoreboard.homeTeamName,
+      scoreboardStyle: scoreboard.style,
+      scoreboardAccent: scoreboard.accentColor,
+      cardBackground,
       outroEnabled: outro.enabled,
       sponsorLogoUrls: outro.sponsorLogoUrls.filter(keep),
       outroDurationSeconds: outro.durationSeconds,
@@ -311,7 +407,15 @@ export default function App({ active = true }: { active?: boolean }) {
   const handleApplyClubProfile = (profile: ClubProfile) => {
     rememberBranding(profile.id)
     setIntro((prev) => ({ ...prev, teamName: profile.teamName, homeBadgeUrl: profile.homeBadgeUrl, ageGroup: profile.ageGroup, durationSeconds: profile.introDurationSeconds }))
-    setScoreboard((prev) => ({ ...prev, homeTeamName: profile.scoreboardHomeTeamName || profile.teamName }))
+    setScoreboard((prev) => ({
+      ...prev,
+      homeTeamName: profile.scoreboardHomeTeamName || profile.teamName,
+      // Older saved branding has no scoreboard look: keep the current one.
+      ...(profile.scoreboardStyle ? { style: profile.scoreboardStyle } : {}),
+      ...(profile.scoreboardAccent ? { accentColor: profile.scoreboardAccent } : {}),
+    }))
+    // Older saved branding has no card background: keep the current one.
+    if (profile.cardBackground) setCardBackground(cardBackgroundFromProject(profile.cardBackground))
     setOutro((prev) => ({ ...prev, enabled: profile.outroEnabled, sponsorLogoUrls: profile.sponsorLogoUrls, durationSeconds: profile.outroDurationSeconds }))
     toast(`Branding "${profile.name}" applied`)
   }
@@ -347,6 +451,8 @@ export default function App({ active = true }: { active?: boolean }) {
 
   const handleRenderOnServer = async () => {
     if (serverBusy || deviceValidationErrors.length > 0) return
+    // Server renders need an account; making the video on this device doesn't.
+    if (!signedIn) { toast("Sign in to make the video on our server"); requestSignIn(); return }
     setRenderState({ ...IDLE_RENDER, status: "submitting" })
     try {
       const project = buildProjectSnapshot(await uploadForServer())
@@ -392,26 +498,76 @@ export default function App({ active = true }: { active?: boolean }) {
   }, [renderState.status, renderState.jobId, refreshUser])
 
   // ── Adding clips (button or drag and drop; files stay on this device) ───────
+  // Keep a clip's file in this browser so the reel survives a reload: one at a
+  // time after the import, so it doesn't compete with playback.
+  const keepOnDevice = (id: string, file: File) => {
+    setPendingSaves((n) => n + 1)
+    // Ask the browser not to clear these files when space runs low.
+    void navigator.storage?.persist?.().catch(() => false)
+    saveQueue.current = saveQueue.current
+      .then(() => idbSave(id, file))
+      .catch((err) => {
+        console.error("[clips] couldn't store on device", err)
+        toast(`Couldn't keep ${file.name} on this device (storage full?). Keep the file to add it again later.`)
+      })
+      .finally(() => setPendingSaves((n) => n - 1))
+  }
+
+  // Put a video back on a clip whose file isn't on this device, keeping its
+  // trim, goals, zoom and sound settings.
+  async function relinkClip(clipId: string, file: File) {
+    const clip = clips.find((c) => c.id === clipId)
+    if (!clip) return
+    let duration = clip.duration
+    let aspect = clip.sourceAspect
+    try { const read = await readVideoFile(file); duration = read.duration; aspect = read.aspect ?? aspect } catch { /* keep the saved details */ }
+    setClips((prev) => prev.map((c) => (c.id === clipId ? { ...c, url: URL.createObjectURL(file), ...(aspect ? { sourceAspect: aspect } : {}) } : c)))
+    keepOnDevice(clipId, file)
+    toast(Math.abs(duration - clip.duration) > 1
+      ? `Video put back on ${clip.name}, but it's a different length: check the trim`
+      : `Video put back on ${clip.name}`)
+  }
+
   async function addVideoFiles(input: File[]) {
-    const files = sortVideoFiles(input.filter(isVideoFile))
-    if (files.length === 0) { toast("Those aren't video files"); return }
+    const all = sortVideoFiles(input.filter(isVideoFile))
+    if (all.length === 0) { toast("Those aren't video files"); return }
+    // A file named like a clip whose video is missing goes back on that clip.
+    const missing = clips.filter((c) => !c.url)
+    const files: File[] = []
+    for (const file of all) {
+      const owner = missing.find((c) => c.name === file.name)
+      if (owner) { missing.splice(missing.indexOf(owner), 1); await relinkClip(owner.id, file) } else files.push(file)
+    }
+    if (files.length === 0) return
     setImporting({ done: 0, total: files.length })
     let done = 0
     const newClips = await mapLimit(files, importConcurrency(), async (file): Promise<Clip> => {
-      const { thumbnail, duration } = await readVideoFile(file)
+      const { thumbnail, duration, aspect } = await readVideoFile(file)
       const id = crypto.randomUUID()
-      // Keep the file in this browser so the project survives a reload
-      // (one at a time after the import, so it doesn't compete with playback).
-      saveQueue.current = saveQueue.current.then(() => idbSave(id, file)).catch((err) => console.error("[clips] couldn't store on device", err))
+      keepOnDevice(id, file)
       setImporting({ done: ++done, total: files.length })
       const d = Math.max(0, duration)
-      return { id, name: file.name, url: URL.createObjectURL(file), thumbnail, duration: d, trimStart: 0, trimEnd: d, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true, role: "normal", muteAudio: false }
+      return { id, name: file.name, url: URL.createObjectURL(file), thumbnail, duration: d, trimStart: 0, trimEnd: d, showScoreboard: true, minuteMarker: "", showScorerAfterGoal: true, role: "normal", muteAudio: false, ...(aspect ? { sourceAspect: aspect } : {}) }
     })
     setClips((prev) => [...prev, ...newClips])
     setSelectedClipId((id) => id ?? newClips[0]?.id ?? null)
     setImporting(null)
     toast(newClips.length === 1 ? "Clip added" : `${newClips.length} clips added in name order`)
   }
+
+  const handleRelinkSelected = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (file && relinkClipIdRef.current) void relinkClip(relinkClipIdRef.current, file)
+  }
+
+  // Warn before leaving while clip files are still being kept on this device.
+  useEffect(() => {
+    if (pendingSaves <= 0) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = "" }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [pendingSaves])
 
   const handleFilesSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
@@ -435,7 +591,7 @@ export default function App({ active = true }: { active?: boolean }) {
   }
 
   const stopAndSelect = (sel: { clipId?: string | null; intro?: boolean; outro?: boolean }) => {
-    setIsPlayingReel(false); setShowIntroCard(false); setShowOutroCard(false)
+    setIsPlayingReel(false); setShowIntroCard(false); setShowOutroCard(false); cardEndsAtRef.current = null
     setSelectedClipId(sel.clipId ?? null); setIntroSelected(!!sel.intro); setOutroSelected(!!sel.outro)
     audioRef.current?.pause()
   }
@@ -504,8 +660,12 @@ export default function App({ active = true }: { active?: boolean }) {
     const target = imageTargetRef.current
     if (!file || !target) return
     try {
-      const url = await imageFileToDataUrl(file)
-      if (target.kind === "badge") {
+      // Backgrounds fill the frame, so keep more detail, but as a compact photo
+      // (they're saved inside the project and its autosave).
+      const url = target.kind === "background" ? await imageFileToDataUrl(file, 1600, 0.78) : await imageFileToDataUrl(file)
+      if (target.kind === "background") {
+        setCardBackground((prev) => ({ ...prev, style: "photo", imageUrl: url }))
+      } else if (target.kind === "badge") {
         const field = target.side === "home" ? "homeBadgeUrl" : "awayBadgeUrl"
         setIntro((prev) => { revokeIfBlobUrl(prev[field]); return { ...prev, [field]: url } })
       } else {
@@ -557,19 +717,19 @@ export default function App({ active = true }: { active?: boolean }) {
   /** Swap to the preloaded video, then preload the clip after it. */
   const doTransition = (nextIdx: number) => {
     // Intro card between intro-role clips and normal clips
-    if (introRoleClips.length > 0 && nextIdx === introRoleClips.length && introEnabled && effectiveIntroDuration > 0) {
+    if (introRoleClips.length > 0 && nextIdx === introRoleClips.length && effectiveIntroDuration > 0) {
       const first = reelPlaybackOrder[nextIdx]
       if (first) loadInto(inactiveVideo(), first, { muted: true })
       setShowIntroCard(true); setSelectedClipId(null); return
     }
     // Outro card between normal clips and outro-role clips
-    if (outroRoleClips.length > 0 && nextIdx === introRoleClips.length + normalClips.length && outro.enabled && outro.durationSeconds > 0) {
+    if (outroRoleClips.length > 0 && nextIdx === introRoleClips.length + normalClips.length && effectiveOutroDuration > 0) {
       loadInto(inactiveVideo(), outroRoleClips[0], { muted: true })
       outroStartTimeRef.current = performance.now(); setShowOutroCard(true); setSelectedClipId(null); return
     }
     const next = reelPlaybackOrder[nextIdx]
     if (!next) {
-      if (outro.enabled && outro.durationSeconds > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true); setSelectedClipId(null) }
+      if (effectiveOutroDuration > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true); setSelectedClipId(null) }
       else setIsPlayingReel(false)
       return
     }
@@ -593,6 +753,7 @@ export default function App({ active = true }: { active?: boolean }) {
     if (!v || !selectedClip) return
     const vt = v.currentTime
     setVideoCurrentTime(vt)
+    setVideoTimeClipId(selectedClip.id)
     if (!isPlayingReel) return
     const idx = reelPlaybackOrder.findIndex((c) => c.id === selectedClip.id)
     if (idx !== -1) setCurrentReelTime((reelClipStartTimes[idx] ?? 0) + Math.max(0, vt - selectedClip.trimStart) / (selectedClip.playbackRate || 1))
@@ -604,19 +765,51 @@ export default function App({ active = true }: { active?: boolean }) {
     doTransition(reelPlaybackOrder.findIndex((c) => c.id === selectedClip.id) + 1)
   }
 
-  const handlePlayReel = () => {
-    if (reelPlaybackOrder.length === 0 && !introEnabled && !outro.enabled) return
-    activePrimaryRef.current = true; videoRef.current = primaryRef.current; setActivePrimary(true)
-    const firstClip = reelPlaybackOrder[0]
-    if (firstClip) loadInto(primaryRef.current, firstClip)
-    const showIntroNow = introRoleClips.length === 0 && introEnabled
-    const secondClip = reelPlaybackOrder[1]
-    if (secondClip) loadInto(bufferRef.current, secondClip, { muted: true })
-    setShowIntroCard(showIntroNow); setShowOutroCard(false); setIsPlayingReel(true)
-    setIntroSelected(false); setOutroSelected(false)
-    setSelectedClipId(showIntroNow ? null : (firstClip?.id ?? null)); setCurrentReelTime(0)
-    reelStartTimeRef.current = performance.now(); musicStartedThisReelRef.current = false
+  /** Play the reel from any point: a clip, a replay, or part-way into a card. */
+  const playReelFrom = (reelSeconds: number) => {
+    const point = reelPointAt(plan, reelSeconds, effectiveIntroDuration, effectiveOutroDuration)
+    if (!point) return
+    const primary = primaryRef.current
+    const buffer = bufferRef.current
+    primary?.pause(); buffer?.pause()
+    audioRef.current?.pause()
+    activePrimaryRef.current = true; videoRef.current = primary; setActivePrimary(true)
+    setIntroSelected(false); setOutroSelected(false); setIsPlayingReel(true); setSeekNonce((n) => n + 1)
+    // The music and the card clocks run from this.
+    const t = point.kind === "clip" ? plan.startTimes[point.index] + (point.timeInClip - plan.order[point.index].trimStart) / (plan.order[point.index].playbackRate || 1) : reelSeconds
+    reelStartTimeRef.current = performance.now() - Math.max(0, t) * 1000
+    musicStartedThisReelRef.current = false
+    setCurrentReelTime(Math.max(0, t))
+    if (point.kind === "clip") {
+      const clip = reelPlaybackOrder[point.index]
+      cardEndsAtRef.current = null
+      setShowIntroCard(false); setShowOutroCard(false); setSelectedClipId(clip.id)
+      if (primary) {
+        loadInto(primary, clip, { muted: clipMuted(clip) })
+        primary.currentTime = point.timeInClip
+        void primary.play().catch((err) => console.warn("[reel] play failed", err))
+      }
+      const next = reelPlaybackOrder[point.index + 1]
+      if (next) loadInto(buffer, next, { muted: true })
+      return
+    }
+    // A card: show it for what's left, with the clip after it ready.
+    const total = point.kind === "intro" ? effectiveIntroDuration : effectiveOutroDuration
+    cardEndsAtRef.current = performance.now() + Math.max(0, total - point.into) * 1000
+    const after = point.kind === "intro" ? reelPlaybackOrder[introRoleClips.length] : outroRoleClips[0]
+    if (after) loadInto(primary, after, { muted: true })
+    setSelectedClipId(null)
+    if (point.kind === "intro") { setShowIntroCard(true); setShowOutroCard(false) }
+    else { outroStartTimeRef.current = performance.now() - point.into * 1000; setShowIntroCard(false); setShowOutroCard(true) }
   }
+
+  const handlePlayReel = () => {
+    if (reelPlaybackOrder.length === 0 && effectiveIntroDuration <= 0 && effectiveOutroDuration <= 0) return
+    playReelFrom(0)
+  }
+
+  /** How long the card now showing stays up: what's left after a skip, else all of it. */
+  const cardMs = (seconds: number) => (cardEndsAtRef.current != null ? Math.max(0, cardEndsAtRef.current - performance.now()) : seconds * 1000)
 
   // Outside playback, the music volume follows the slider.
   useEffect(() => {
@@ -631,11 +824,12 @@ export default function App({ active = true }: { active?: boolean }) {
       if (!l.isPlayingReel) return
       const elapsed = (performance.now() - reelStartTimeRef.current) / 1000
       if (l.showIntroCard) setCurrentReelTime(elapsed)
-      if (l.showOutroCard) setCurrentReelTime(l.totalDuration - l.outroSeconds + (performance.now() - outroStartTimeRef.current) / 1000)
+      if (l.showOutroCard) setCurrentReelTime(l.outroStart + (performance.now() - outroStartTimeRef.current) / 1000)
       const audio = audioRef.current
       if (audio && l.music.track && !musicStartedThisReelRef.current && elapsed >= l.music.startInReel) {
         musicStartedThisReelRef.current = true
-        audio.currentTime = Math.max(0, l.music.startInTrack)
+        // Started late when the reel was skipped past the music's start.
+        audio.currentTime = Math.max(0, l.music.startInTrack + elapsed - l.music.startInReel)
         audio.volume = l.music.volume
         void audio.play().catch(() => {})
       }
@@ -659,33 +853,36 @@ export default function App({ active = true }: { active?: boolean }) {
     if (!isPlayingReel || !showIntroCard) return
     const afterIntro = reelPlaybackOrder[introRoleClips.length]
     const t = window.setTimeout(() => {
+      cardEndsAtRef.current = null
       setShowIntroCard(false)
       if (afterIntro && isNormalRole(afterIntro)) setSelectedClipId(afterIntro.id)
-      else if (outro.enabled && outro.durationSeconds > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true) }
+      else if (effectiveOutroDuration > 0) { outroStartTimeRef.current = performance.now(); setShowOutroCard(true) }
       else if (afterIntro) setSelectedClipId(afterIntro.id)
       else setIsPlayingReel(false)
-    }, effectiveIntroDuration * 1000)
+    }, cardMs(effectiveIntroDuration))
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlayingReel, showIntroCard])
+  }, [isPlayingReel, showIntroCard, seekNonce])
 
   useEffect(() => {
     if (!isPlayingReel || !showOutroCard) return
     const t = window.setTimeout(() => {
+      cardEndsAtRef.current = null
       setShowOutroCard(false)
       if (outroRoleClips[0]) setSelectedClipId(outroRoleClips[0].id)
       else setIsPlayingReel(false)
-    }, effectiveOutroDuration * 1000)
+    }, cardMs(effectiveOutroDuration))
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlayingReel, showOutroCard])
+  }, [isPlayingReel, showOutroCard, seekNonce])
 
   // After a card, play whichever clip is now selected in the active video.
   useEffect(() => {
     if (!isPlayingReel || showIntroCard || showOutroCard || !selectedClip) return
     const v = videoRef.current
     if (v && v.paused) {
-      if (v.src !== selectedClip.url || Math.abs(v.currentTime - selectedClip.trimStart) > 0.3) loadInto(v, selectedClip)
+      // (A clip skipped into part-way keeps its place.)
+      if (v.src !== selectedClip.url || v.currentTime < selectedClip.trimStart - 0.3 || v.currentTime >= selectedClip.trimEnd) loadInto(v, selectedClip)
       v.playbackRate = selectedClip.playbackRate || 1
       v.muted = clipMuted(selectedClip)
       void v.play().catch(() => {})
@@ -722,6 +919,73 @@ export default function App({ active = true }: { active?: boolean }) {
   // ── Layout ──────────────────────────────────────────────────────────────────
   const overlayHidden = isPlayingReel && (showIntroCard || showOutroCard)
   const videoVisible = !!selectedClip?.url && !overlayHidden
+  // Zoom shows while the reel plays (while editing, the video has its controls,
+  // which zoom would push off-screen, so the clip settings show it instead).
+  // Set straight on the playing video every frame from its own time: smooth,
+  // and a new clip starts at its own zoom instead of animating from the last.
+  // Play a clip from just before a muted moment, to check it.
+  const listenFrom = (clip: Clip, t: number) => {
+    const v = videoRef.current
+    if (isPlayingReel || !v || !selectedClip || selectedClip.id !== clip.id || selectedClip.replayOf) return
+    v.currentTime = Math.max(clip.trimStart, t - 1)
+    void v.play().catch(() => {})
+  }
+
+  // The playing clip's own sound: its volume, silenced in its muted moments.
+  // Set every frame from the video's own time, like the zoom below. (iPhones
+  // ignore volume on video, so there only the muting is heard in the preview;
+  // the finished video has both.)
+  const soundClipRef = useRef<PlaybackClip | null>(null)
+  soundClipRef.current = selectedClip
+  const clipAudioOnRef = useRef(music.clipAudioOn)
+  clipAudioOnRef.current = music.clipAudioOn
+  useEffect(() => {
+    let raf = 0
+    const tick = () => {
+      const v = videoRef.current
+      const c = soundClipRef.current
+      if (v && c && !v.paused && v.src === c.url && clipAudioOnRef.current && !c.muteAudio) {
+        const silent = isMutedAt(c.mutedMoments, v.currentTime)
+        if (v.muted !== silent) v.muted = silent
+        const level = c.volume ?? 1
+        if (Math.abs(v.volume - level) > 0.001) v.volume = level
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  const zoomClipRef = useRef<PlaybackClip | null>(null)
+  zoomClipRef.current = isPlayingReel ? selectedClip : null
+  useEffect(() => {
+    if (!isPlayingReel) return
+    const place = (v: HTMLVideoElement | null, box: ReturnType<typeof clipZoomBox>) => {
+      if (!v) return
+      v.style.left = box?.left ?? ""
+      v.style.top = box?.top ?? ""
+      v.style.width = box?.width ?? ""
+      v.style.height = box?.height ?? ""
+      // Tailwind's base styles cap videos at max-width: 100%, which would
+      // stop the enlarged video at the frame's width and leave black at a side.
+      v.style.maxWidth = box ? "none" : ""
+      v.style.maxHeight = box ? "none" : ""
+    }
+    const videos = [primaryRef.current, bufferRef.current]
+    let raf = 0
+    const tick = () => {
+      const c = zoomClipRef.current
+      for (const v of videos) {
+        place(v, v && v === videoRef.current && c && v.src === c.url ? clipZoomBox(c.zoom, (v.currentTime - c.trimStart) / Math.max(0.01, c.trimEnd - c.trimStart)) : undefined)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      for (const v of videos) place(v, undefined)
+    }
+  }, [isPlayingReel])
   const nextStep = (to: Step, label: string) => (
     <button type="button" onClick={() => { setStep(to); window.scrollTo({ top: 0, behavior: "smooth" }) }}
       className="mt-4 w-full rounded-lg border border-neutral-700 py-2.5 text-sm font-semibold text-neutral-200 hover:bg-neutral-800">{label} →</button>
@@ -734,6 +998,7 @@ export default function App({ active = true }: { active?: boolean }) {
       onDrop={handleDrop}>
       {music.track && <audio ref={audioRef} key={music.track.url} src={music.track.url} loop className="hidden" />}
       <input ref={fileInputRef} type="file" accept="video/*" multiple className="hidden" onChange={handleFilesSelected} />
+      <input ref={relinkInputRef} type="file" accept="video/*" className="hidden" onChange={handleRelinkSelected} />
       <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => void handleImageSelected(e)} />
       <input ref={musicInputRef} type="file" accept="audio/*" className="hidden" onChange={handleMusicUpload} />
 
@@ -758,18 +1023,18 @@ export default function App({ active = true }: { active?: boolean }) {
           className="min-w-0 flex-1 border-0 border-b border-transparent bg-transparent px-0 text-sm text-neutral-300 focus:border-neutral-600 focus:outline-none"
           placeholder="Reel name" />
         <span className="hidden shrink-0 text-xs text-neutral-500 sm:inline" role="status">
-          {toastText ?? (autoSaveStatus === "saved" ? "● Saved on this device" : autoSaveStatus === "pending" ? "Saving…" : "")}
+          {toastText ?? (pendingSaves > 0 ? `Keeping ${pendingSaves} clip${pendingSaves === 1 ? "" : "s"} on this device… don't close yet` : autoSaveStatus === "saved" ? "● Saved on this device" : autoSaveStatus === "pending" ? "Saving…" : autoSaveStatus === "failed" ? "⚠ Not saved: this device's storage is full. Export the project file to keep it." : "")}
         </span>
         <AccountMenu onUpgrade={() => setShowUpgradeModal(true)} />
       </header>
       {toastText && <p className="px-4 pt-1 text-xs text-neutral-300 sm:hidden" role="status">{toastText}</p>}
 
-      {draftBanner === "visible" && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-yellow-600/30 bg-yellow-500/10 px-4 py-2.5">
-          <span className="text-sm text-yellow-300">Carry on with your last reel?</span>
+      {draftBanner === "restored" && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-yellow-600/30 bg-yellow-500/10 px-4 py-2" role="status">
+          <span className="text-sm text-yellow-300">Your last reel is back, just as you left it.</span>
           <div className="flex gap-2">
-            <button type="button" onClick={() => void handleRestoreDraft()} className="rounded-lg bg-yellow-500 px-3 py-1 text-xs font-semibold text-black hover:bg-yellow-400">Carry on</button>
-            <button type="button" onClick={() => { setDraftBanner("dismissed"); applyLastBranding() }} className="rounded-lg border border-neutral-700 px-3 py-1 text-xs text-neutral-400 hover:bg-neutral-800">Start a new reel</button>
+            <button type="button" onClick={handleStartNewReel} className="rounded-lg border border-neutral-700 px-3 py-1 text-xs text-neutral-400 hover:bg-neutral-800">Start a new reel</button>
+            <button type="button" onClick={() => setDraftBanner("dismissed")} aria-label="Close" className="rounded-lg px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-800">✕</button>
           </div>
         </div>
       )}
@@ -778,9 +1043,16 @@ export default function App({ active = true }: { active?: boolean }) {
         {/* Preview and timeline */}
         <div className="md:sticky md:top-4">
           <div className="mb-2 flex items-center justify-between gap-3">
-            <AspectRatioPicker value={aspectRatio} onChange={setAspectRatio} />
             <div className="flex items-center gap-2">
-              <span className="text-xs tabular-nums text-neutral-500">{formatTime(currentReelTime)} / {formatTime(totalReelDuration)}</span>
+              <AspectRatioPicker value={aspectRatio} onChange={setAspectRatio} />
+              <button type="button" aria-pressed={glowUp} onClick={() => setGlowUp((g) => !g)}
+                title="Brighter, richer colours for flat match footage"
+                className={`whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${glowUp ? "border-yellow-400 bg-yellow-400/20 text-yellow-300" : "border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500"}`}>
+                ✨ Glow
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="hidden whitespace-nowrap text-xs tabular-nums text-neutral-500 sm:inline">{formatTime(currentReelTime)} / {formatTime(totalReelDuration)}</span>
               <button type="button" disabled={clips.length === 0}
                 onClick={() => (isPlayingReel ? stopAndSelect({ clipId: settingsClip?.id ?? null }) : handlePlayReel())}
                 className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-yellow-400 disabled:cursor-not-allowed disabled:opacity-40">
@@ -799,7 +1071,13 @@ export default function App({ active = true }: { active?: boolean }) {
                   controls={active && !!selectedClip?.url && !isPlayingReel}
                   muted={!active || !selectedClip || clipMuted(selectedClip)}
                   className="absolute inset-0 h-full w-full object-cover"
-                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear" }}
+                  style={{ opacity: active && videoVisible ? 1 : 0, pointerEvents: active ? "auto" : "none", transition: "opacity 0.08s linear", objectPosition: active && selectedClip ? framingObjectPosition(selectedClip.framing) : undefined, filter: glowUp ? GLOW_UP_FILTER : undefined }}
+                  onLoadedMetadata={(e) => {
+                    // Clips added before their shape was recorded learn it here (framing needs it).
+                    const v = e.currentTarget
+                    const c = clips.find((x) => x.url && x.url === v.currentSrc)
+                    if (c && !c.sourceAspect && v.videoWidth && v.videoHeight) updateClip(c.id, { sourceAspect: v.videoWidth / v.videoHeight })
+                  }}
                   onTimeUpdate={() => { if (activePrimaryRef.current === isPrimary) handleVideoTimeUpdate() }}
                   onError={(e) => {
                     if (activePrimaryRef.current !== isPrimary || !e.currentTarget.getAttribute("src")) return
@@ -810,15 +1088,17 @@ export default function App({ active = true }: { active?: boolean }) {
               )
             })}
 
-            {isPlayingReel && showIntroCard && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} />}
-            {isPlayingReel && showOutroCard && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} />}
-            {!isPlayingReel && introSelected && introEnabled && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} playing={false} frame={reelData.intro.durationSeconds * 30 - 20} />}
-            {!isPlayingReel && outroSelected && outro.enabled && reelData.outro && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} playing={false} />}
+            {isPlayingReel && showIntroCard && effectiveIntroDuration > 0 && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} />}
+            {isPlayingReel && showOutroCard && effectiveOutroDuration > 0 && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} />}
+            {!isPlayingReel && introSelected && effectiveIntroDuration > 0 && <CardPreview kind="intro" data={reelData} presetId={aspectRatio} playing={false} frame={slots.introCard > 0 ? slots.introCard - 20 : undefined} />}
+            {!isPlayingReel && outroSelected && effectiveOutroDuration > 0 && <CardPreview kind="outro" data={reelData} presetId={aspectRatio} playing={false} />}
 
             {!selectedClip?.url && !isPlayingReel && !introSelected && !outroSelected && (
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-neutral-400">
+              <button type="button" onClick={() => {
+                if (settingsClip) { relinkClipIdRef.current = settingsClip.id; relinkInputRef.current?.click() } else fileInputRef.current?.click()
+              }} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-neutral-400">
                 {selectedClip ? (
-                  <><span className="text-sm">This clip's video isn't on this device.</span><span className="text-xs text-neutral-600">Add the file again to play it.</span></>
+                  <><span className="text-sm">This clip's video isn't on this device.</span><span className="rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black">Choose {settingsClip?.name ?? "the file"} again</span><span className="text-xs text-neutral-500">It goes back on this clip, keeping its goals, trim and zoom.</span></>
                 ) : (
                   <><span className="rounded-lg bg-yellow-500 px-4 py-2 text-sm font-bold text-black">+ Add clips</span><span className="text-xs text-neutral-500">Pick several at once. They stay on this device.</span></>
                 )}
@@ -829,20 +1109,24 @@ export default function App({ active = true }: { active?: boolean }) {
               <div className="absolute inset-x-3 bottom-3 z-20 rounded-lg bg-red-950/90 px-3 py-2 text-xs text-red-100" role="alert">{playError}</div>
             )}
             {selectedClip?.replayOf && videoVisible && (
-              <div className="pointer-events-none absolute right-3 top-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black">REPLAY</div>
+              <div className={`pointer-events-none absolute right-3 z-10 rounded bg-yellow-500/90 px-2 py-1 text-[10px] font-extrabold tracking-widest text-black ${aspectRatio === "vertical" ? "top-[22%]" : "top-3"}`}>REPLAY</div>
             )}
             {selectedClip?.url && isNormalClip && !selectedClip.replayOf && !overlayHidden && !introSelected && !outroSelected && (
               <button type="button" onClick={handleGoalClick} title="Mark a goal here (G)"
-                className="absolute right-3 top-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400">⚽ GOAL</button>
+                className={`absolute right-3 z-10 rounded-lg bg-yellow-500 px-3 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-yellow-400 ${aspectRatio === "vertical" ? "top-[22%]" : "top-3"}`}>⚽ GOAL</button>
             )}
             {selectedClip?.url && isNormalClip && selectedClip.showScoreboard && !overlayHidden && reelData.scoreboard && !introSelected && !outroSelected && (() => {
-              const now = scoreAt({ scoreboard, goals, order: reelPlaybackOrder.map((c) => c.id), clipId: selectedClip.id, timeInClip: videoCurrentTime })
+              // Until the player reports a time for this clip, it is at the clip's start
+              // (the last clip's time would flash the next goal's scorer and score).
+              const t = videoTimeClipId === selectedClip.id ? videoCurrentTime : selectedClip.trimStart
+              const now = scoreAt({ scoreboard, goals, order: reelPlaybackOrder.map((c) => c.id), clipId: selectedClip.id, timeInClip: t })
               const scorer = selectedClip.showScorerAfterGoal ? now.scorer : null
               return <ScoreboardPreview presetId={aspectRatio} {...reelData.scoreboard} visible homeScore={now.home} awayScore={now.away}
-                clockOrPeriod={selectedClip.minuteMarker || undefined} scorerName={scorer?.scorerName} scorerSide={scorer?.side} />
+                clockOrPeriod={selectedClip.minuteMarker || undefined} scorerName={scorer?.scorerName} scorerSide={scorer?.side}
+                goalFlash={scorer && t - scorer.timeInClip < GOAL_FLASH_SECONDS ? Math.max(0, t - scorer.timeInClip) : undefined} />
             })()}
             {outro.sponsorLogoUrls[0] && selectedClip?.url && isNormalClip && !overlayHidden && !introSelected && !outroSelected && (
-              <div className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center justify-center rounded-md bg-black/45 px-1.5 py-1">
+              <div className={`pointer-events-none absolute flex items-center justify-center rounded-md bg-black/45 px-1.5 py-1 ${aspectRatio === "vertical" ? "bottom-[26%] left-1/2 -translate-x-1/2" : "bottom-2.5 right-2.5"}`}>
                 <img src={outro.sponsorLogoUrls[0]} alt="Sponsor" className="h-10 max-w-[110px] object-contain" />
               </div>
             )}
@@ -854,14 +1138,24 @@ export default function App({ active = true }: { active?: boolean }) {
               currentReelTime={currentReelTime}
               introDurationSeconds={effectiveIntroDuration} outroDurationSeconds={effectiveOutroDuration}
               clipStarts={clipStarts} replaySecondsByClip={replaySecondsByClip} totalDuration={totalReelDuration}
-              onSelectClip={(id) => { stopAndSelect({ clipId: id }); setStep("clips") }}
+              onSelectClip={(id) => { markTimelineUsed(); stopAndSelect({ clipId: id }); setStep("clips") }}
               onSelectIntro={() => { stopAndSelect({ intro: true }); setStep("match") }}
               onSelectOutro={() => { stopAndSelect({ outro: true }); setStep("match") }}
-              onTrimIntro={(d) => setIntro((p) => ({ ...p, durationSeconds: Math.max(1, Math.min(10, d)) }))}
-              onTrimOutro={(d) => setOutro((p) => ({ ...p, durationSeconds: Math.max(2, Math.min(20, d)) }))}
-              onReorder={(from, to) => setClips((prev) => arrayMove(prev, from, to))}
-              onTrimClip={updateClipTrim} onAddGoalAtReelTime={handleAddGoalAtReelTime} />
-            {clips.length > 0 && <p className="mt-1 text-[11px] text-neutral-500">Tap a clip to play it · drag its yellow edges to trim · press and hold to move it</p>}
+              onTrimIntro={(d) => setIntro((p) => ({ ...p, durationSeconds: Math.max(1, Math.min(10, d - slots.lineups / 30)) }))}
+              onTrimOutro={(d) => setOutro((p) => ({ ...p, durationSeconds: Math.max(2, Math.min(20, d - slots.stats / 30)) }))}
+              onReorder={(from, to) => { markTimelineUsed(); setClips((prev) => arrayMove(prev, from, to)) }}
+              onTrimClip={(id, start, end) => { markTimelineUsed(); updateClipTrim(id, start, end) }} onAddGoalAtReelTime={handleAddGoalAtReelTime}
+              playing={isPlayingReel} onSeekReel={playReelFrom}
+              onTrimPreview={(clipId, time) => {
+                // Show the frame being trimmed to (the handle selects its clip first).
+                const v = videoRef.current
+                if (isPlayingReel || !v) return
+                const c = clips.find((x) => x.id === clipId)
+                if (!c || v.src !== c.url) return
+                v.pause()
+                v.currentTime = time
+              }} />
+            {clips.length > 0 && !timelineUsed && <p className="mt-1 text-[11px] text-neutral-500">Tap a clip to play it · drag its yellow edges to trim · press and hold to move it</p>}
           </div>
         </div>
 
@@ -877,7 +1171,13 @@ export default function App({ active = true }: { active?: boolean }) {
               </button>
               {settingsClip ? (
                 <ClipSettingsPanel clip={settingsClip} goalCount={goals.filter((g) => g.clipId === settingsClip.id).length}
-                  onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)} />
+                  onUpdate={(patch) => updateClip(settingsClip.id, patch)} onDelete={() => handleDeleteClip(settingsClip.id)}
+                  aspectClass={ASPECT_RATIO_CLASS[aspectRatio]}
+                  frameAspect={aspectRatio === "vertical" ? 9 / 16 : aspectRatio === "square" ? 1 : 16 / 9}
+                  onTrim={(start, end) => updateClipTrim(settingsClip.id, start, end)}
+                  currentTime={!isPlayingReel && selectedClip && !selectedClip.replayOf && selectedClip.id === settingsClip.id ? videoCurrentTime : null}
+                  onListen={(t) => listenFrom(settingsClip, t)}
+                  hasReplay={goals.some((g) => g.clipId === settingsClip.id && g.replay)} />
               ) : clips.length === 0 ? (
                 <p className="text-xs text-neutral-500">Tip: download short highlight clips from Veo rather than long sections. They're quicker to add and to make into a video.</p>
               ) : null}
@@ -891,6 +1191,13 @@ export default function App({ active = true }: { active?: boolean }) {
             <div>
               <MatchPanel intro={intro} setIntro={setIntro} introEnabled={introEnabled} setIntroEnabled={setIntroEnabled}
                 scoreboard={scoreboard} setScoreboard={setScoreboard} onPickBadge={(side) => pickImage({ kind: "badge", side })} />
+              <LineupsPanel lineups={lineups} setLineups={setLineups} homeName={intro.teamName} awayName={intro.opponent} />
+              <StatsPanel stats={stats} setStats={setStats} homeName={intro.teamName} awayName={intro.opponent} toast={toast} />
+              <CardBackgroundPanel background={cardBackground} setBackground={setCardBackground} suggestedColor={scoreboard.accentColor}
+                onPickPhoto={() => pickImage({ kind: "background" })}
+                preview={effectiveIntroDuration > 0 || effectiveOutroDuration > 0
+                  ? <CardPreview kind={effectiveIntroDuration > 0 ? "intro" : "outro"} data={reelData} presetId="landscape" playing={false} />
+                  : null} />
               <OutroPanel outro={outro} setOutro={setOutro} computedScore={computedScore}
                 preview={reelData.outro ? <CardPreview kind="outro" data={reelData} presetId="landscape" playing={false} /> : null}
                 onPickSponsor={(index) => pickImage({ kind: "sponsor", index })} onRemoveSponsor={handleRemoveSponsorLogo} />

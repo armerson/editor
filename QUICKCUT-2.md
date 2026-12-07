@@ -130,6 +130,37 @@ renderer is not removed until local rendering has been proven.
 - Not done in this phase: scoreboard styles (one style for now) and a
   measured five-minute run-through by a coach.
 
+## 2b+. Scoreboard looks, line-ups and match stats (December 2026)
+
+- **Scoreboard looks** (Match → Scoreboard look): Classic (default; older
+  projects unchanged), TV (broadcast bar with badges, clock and the score on
+  the club colour) and Minimal (small pill, good for vertical). Look and club
+  colour save with the project and with club branding. Colours are checked as
+  hex so a project file can't inject CSS.
+- **Line-ups card** after the intro: both badges, team names, optional
+  formations, starting XI with shirt numbers, subs after the 11th. Typed or
+  pasted one player per line in the Match step; fits 11 + subs in landscape,
+  square and vertical.
+- **Match stats card** before the outro: your team v opponent with bars, in
+  the club colour. Typed, or imported from a Veo match report
+  (`docs/INTEGRATIONS.md`, `quickcut.match-stats.v1`).
+- Timing: the intro slot is intro card + line-ups and the outro slot is stats
+  + outro card (`Renderer/src/components/CardSlots.tsx`, `cardFrames`). The
+  editor preview, device render and server render all take their lengths from
+  `cardFrames`, so they match; projects without the new cards are exactly as
+  long as before (tested).
+- Server fallback fix: the render server's schema dropped fields it didn't
+  list, so server renders lost goal replays, the QuickCut credit and the new
+  fields. They're now in `Editor/server/src/projectSchema.ts` (tested).
+- **Card background** (Match → Card background): one background behind the
+  intro, line-ups, stats and outro: Dark (default; older projects unchanged),
+  Club colour (darkened gradient) or Photo (darkened, adjustable; stored as a
+  ~1600px WebP data URL in the project, so server renders need no upload).
+  Saved with club branding (`Renderer/src/components/CardBackground.tsx`).
+- Fix: in square and vertical the intro card's badges were sized for
+  landscape and ran off both sides; they now fit the frame width.
+- Not yet checked on a real phone.
+
 ## 2c. Simpler UI (agreed December 2026, done)
 
 Done: four steps (bottom tabs on phones, a column beside the preview on

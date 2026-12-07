@@ -1,3 +1,14 @@
+import type { CardBackgroundStyle, ClipFraming, ClipZoom, MutedMoment, ScoreboardStyle } from "../../Renderer/src/types/reel"
+
+/** Background behind the intro, line-ups, stats and outro cards. */
+export type CardBackgroundState = {
+  style: CardBackgroundStyle
+  color: string
+  /** data: (picked on this device) or https: address; "" when none. */
+  imageUrl: string
+  dim: number
+}
+export const DEFAULT_CARD_BACKGROUND: CardBackgroundState = { style: "dark", color: "", imageUrl: "", dim: 0.65 }
 // ── Core domain types ─────────────────────────────────────────────────────────
 
 /** Controls whether a clip shows scoreboard/scorer/goal overlay. */
@@ -31,6 +42,10 @@ export type ScoreboardData = {
   awayTeamName: string
   homeScore: number
   awayScore: number
+  /** Look of the scoreboard; missing means "classic" (older projects). */
+  style?: ScoreboardStyle
+  /** Club colour for the broadcast and minimal looks (#rrggbb). */
+  accentColor?: string
 }
 
 export type GoalEvent = {
@@ -62,6 +77,16 @@ export type Clip = {
   role?: ClipRole
   /** When true the clip's original audio track is silenced in the final render. */
   muteAudio?: boolean
+  /** Zoom on part of the picture (Renderer/src/lib/clipZoom.ts). */
+  zoom?: ClipZoom
+  /** Zoom for this clip's goal replays; without it a replay holds `zoom`. */
+  replayZoom?: ClipZoom
+  /** Which part shows when the reel's shape crops the clip; and the clip's width ÷ height. */
+  framing?: ClipFraming
+  sourceAspect?: number
+  /** The clip's own sound 0–1 (default 1), and moments silenced in it. */
+  volume?: number
+  mutedMoments?: MutedMoment[]
 }
 
 /** Output format preset sent to the renderer */
@@ -86,12 +111,24 @@ export type ProjectData = {
     role?: ClipRole
     /** When true the clip's original audio track is silenced in the final render. */
     muteAudio?: boolean
+    zoom?: ClipZoom
+    replayZoom?: ClipZoom
+    framing?: ClipFraming
+    sourceAspect?: number
+    volume?: number
+    mutedMoments?: MutedMoment[]
     src?: string
   }>
   intro: IntroData
   outro?: OutroData
   scoreboard: ScoreboardData
   goals: GoalEvent[]
+  /** Line-ups card (see lib/matchCards.ts lineupsForProject). */
+  lineups?: unknown
+  /** Match stats card (see lib/matchCards.ts statsForProject). */
+  stats?: unknown
+  /** Background behind the cards (cardBackgroundFromProject reads it). */
+  cardBackground?: unknown
   lowerThird?: {
     defaultShowScoreboard: boolean
     defaultShowScorerAfterGoal: boolean
@@ -108,9 +145,10 @@ export type ProjectData = {
   }
   transitions?: Array<{ type?: string; durationSeconds?: number }>
   /** Goal replays: slow motion unless slowMotion is false. */
-  replay?: { slowMotion: boolean }
+  replay?: { slowMotion: boolean; length?: "short" | "normal" | "long" }
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
+  glowUp?: boolean
 }
 
 // ── Club profile ──────────────────────────────────────────────────────────────
@@ -127,6 +165,9 @@ export type ClubProfile = {
   introDurationSeconds: number
   // Scoreboard
   scoreboardHomeTeamName: string
+  scoreboardStyle?: ScoreboardStyle
+  scoreboardAccent?: string
+  cardBackground?: CardBackgroundState
   // Outro
   outroEnabled: boolean
   sponsorLogoUrls: string[]

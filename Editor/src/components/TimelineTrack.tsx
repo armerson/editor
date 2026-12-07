@@ -13,7 +13,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react"
 import type { Clip, ClipRole, GoalEvent } from "../types"
 
 function formatTime(seconds: number): string {
@@ -70,56 +70,82 @@ type TrimHandleProps = {
   /** Goal times (in clip seconds) used as extra snap targets. */
   goalTimesInClip: number[]
   onTrim: (clipId: string, trimStart: number, trimEnd: number) => void
+  /** While dragging: show this time of the clip's video in the player. */
+  onPreview?: (clipId: string, time: number) => void
+  /** The handle was grabbed: select this clip. */
+  onGrab?: (clipId: string) => void
 }
 
-function TrimHandle({ side, clip, pxPerSec, goalTimesInClip, onTrim }: TrimHandleProps) {
-  const dragRef = useRef<{ startX: number; startTrim: number } | null>(null)
+const trimClock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`
+
+// The handle follows the finger and shows the time; the player shows that
+// frame; the trim is applied on release (changing it live re-laid the
+// timeline under the finger, so the left handle seemed not to move).
+function TrimHandle({ side, clip, pxPerSec, goalTimesInClip, onTrim, onPreview, onGrab }: TrimHandleProps) {
+  const dragRef = useRef<{ startX: number; startTrim: number; value: number } | null>(null)
   const frame = useRef(0)
+  const [live, setLive] = useState<{ offset: number; time: number } | null>(null)
+
+  const valueAt = (clientX: number) => {
+    const d = dragRef.current!
+    const raw = d.startTrim + (clientX - d.startX) / pxPerSec
+    if (side === "left") return Math.max(0, Math.min(snapToTargets(raw, [0, ...goalTimesInClip]), clip.trimEnd - 0.5))
+    return Math.max(clip.trimStart + 0.5, Math.min(clip.duration, snapToTargets(raw, [clip.duration, ...goalTimesInClip])))
+  }
 
   return (
     <div
-      style={{ touchAction: "none" }}
-      className={`absolute top-0 bottom-0 z-20 flex w-2.5 items-center justify-center [@media(pointer:coarse)]:w-5 ${
+      style={{ touchAction: "none", transform: live ? `translateX(${live.offset}px)` : undefined }}
+      className={`absolute top-0 bottom-0 z-20 flex w-4 items-center justify-center [@media(pointer:coarse)]:w-7 ${
         side === "left" ? "left-0" : "right-0"
       } cursor-ew-resize`}
       onPointerDown={(e) => {
         e.stopPropagation()
         e.currentTarget.setPointerCapture(e.pointerId)
-        dragRef.current = {
-          startX: e.clientX,
-          startTrim: side === "left" ? clip.trimStart : clip.trimEnd,
-        }
+        const startTrim = side === "left" ? clip.trimStart : clip.trimEnd
+        dragRef.current = { startX: e.clientX, startTrim, value: startTrim }
+        setLive({ offset: 0, time: startTrim })
+        onGrab?.(clip.id)
+        onPreview?.(clip.id, startTrim)
       }}
       onPointerMove={(e) => {
         if (!dragRef.current) return
         const clientX = e.clientX
-        // At most one trim update per screen frame keeps dragging smooth on phones.
+        // At most one update per screen frame keeps dragging smooth on phones.
         cancelAnimationFrame(frame.current)
         frame.current = requestAnimationFrame(() => {
-        if (!dragRef.current) return
-        const dSec = (clientX - dragRef.current.startX) / pxPerSec
-        if (side === "left") {
-          // Snap to 0 (clip start) and any goal times in this clip
-          const raw = dragRef.current.startTrim + dSec
-          const snapped = snapToTargets(raw, [0, ...goalTimesInClip])
-          const newStart = Math.max(0, Math.min(snapped, clip.trimEnd - 0.5))
-          onTrim(clip.id, newStart, clip.trimEnd)
-        } else {
-          // Snap to clip natural end and any goal times in this clip
-          const raw = dragRef.current.startTrim + dSec
-          const snapped = snapToTargets(raw, [clip.duration, ...goalTimesInClip])
-          const newEnd = Math.max(clip.trimStart + 0.5, Math.min(clip.duration, snapped))
-          onTrim(clip.id, clip.trimStart, newEnd)
-        }
+          const d = dragRef.current
+          if (!d) return
+          const value = valueAt(clientX)
+          d.value = value
+          setLive({ offset: (value - d.startTrim) * pxPerSec, time: value })
+          onPreview?.(clip.id, value)
         })
       }}
       onPointerUp={(e) => {
+        const d = dragRef.current
         dragRef.current = null
+        cancelAnimationFrame(frame.current)
         e.currentTarget.releasePointerCapture(e.pointerId)
+        setLive(null)
+        if (d && Math.abs(d.value - d.startTrim) > 0.001) {
+          if (side === "left") onTrim(clip.id, d.value, clip.trimEnd)
+          else onTrim(clip.id, clip.trimStart, d.value)
+        }
       }}
+      onPointerCancel={() => { dragRef.current = null; setLive(null) }}
+      // Reordering listens for mouse and touch presses (not pointer ones), so
+      // stop those too, or a trim drag also drags the whole clip.
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="h-full w-0.5 rounded-full bg-yellow-400/80" />
+      <div className={`h-3/4 rounded-full border border-black/40 shadow ${live ? "w-1.5 bg-yellow-300" : "w-1 bg-yellow-400/90"}`} />
+      {live && (
+        <span className={`pointer-events-none absolute top-0.5 whitespace-nowrap rounded bg-black/85 px-1 text-[10px] font-bold tabular-nums text-yellow-300 ${side === "left" ? "left-0" : "right-0"}`}>
+          {trimClock(live.time)}
+        </span>
+      )}
     </div>
   )
 }
@@ -133,11 +159,14 @@ type ClipCellProps = {
   widthPx: number
   pxPerSec: number
   goalTimesInClip: number[]
+  /** Where the clip sits in the reel, for tap-to-jump. */
+  reelStart?: number
   onSelect: (id: string) => void
   onTrim: (clipId: string, trimStart: number, trimEnd: number) => void
+  onTrimPreview?: (clipId: string, time: number) => void
 }
 
-function ClipCell({ clip, isSelected, hasGoals, widthPx, pxPerSec, goalTimesInClip, onSelect, onTrim }: ClipCellProps) {
+function ClipCell({ clip, isSelected, hasGoals, widthPx, pxPerSec, goalTimesInClip, reelStart, onSelect, onTrim, onTrimPreview }: ClipCellProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: clip.id })
 
@@ -164,6 +193,7 @@ function ClipCell({ clip, isSelected, hasGoals, widthPx, pxPerSec, goalTimesInCl
       } bg-neutral-900`}
       {...attributes}
       {...listeners}
+      {...seekAttrs(reelStart, trimmedDuration)}
     >
       {/* Role badge (intro / outro only) */}
       {clip.role && clip.role !== "normal" && ROLE_BADGE[clip.role] && (
@@ -205,8 +235,8 @@ function ClipCell({ clip, isSelected, hasGoals, widthPx, pxPerSec, goalTimesInCl
       </div>
 
       {/* Trim handles — only visible on hover/selection */}
-      <TrimHandle side="left" clip={clip} pxPerSec={pxPerSec} goalTimesInClip={goalTimesInClip} onTrim={onTrim} />
-      <TrimHandle side="right" clip={clip} pxPerSec={pxPerSec} goalTimesInClip={goalTimesInClip} onTrim={onTrim} />
+      <TrimHandle side="left" clip={clip} pxPerSec={pxPerSec} goalTimesInClip={goalTimesInClip} onTrim={onTrim} onPreview={onTrimPreview} onGrab={onSelect} />
+      <TrimHandle side="right" clip={clip} pxPerSec={pxPerSec} goalTimesInClip={goalTimesInClip} onTrim={onTrim} onPreview={onTrimPreview} onGrab={onSelect} />
     </button>
   )
 }
@@ -327,6 +357,8 @@ type Props = {
   onTrimOutro: (newDuration: number) => void
   onReorder: (from: number, to: number) => void
   onTrimClip: (clipId: string, trimStart: number, trimEnd: number) => void
+  /** While a trim handle is dragged: show that time of the clip in the player. */
+  onTrimPreview?: (clipId: string, time: number) => void
   /** If provided, clicking the timeline background at a time position opens the
    *  goal dialog at that reel position. */
   onAddGoalAtReelTime?: (reelTimeSec: number) => void
@@ -336,7 +368,24 @@ type Props = {
   replaySecondsByClip?: Map<string, number>
   /** Whole reel length including replays. */
   totalDuration?: number
+  /** The reel is playing: a tap anywhere jumps playback there (rather than stopping to edit). */
+  playing?: boolean
+  /** Play the reel from this point (seconds). The time ruler calls it at any time. */
+  onSeekReel?: (reelTimeSec: number) => void
 }
+
+/** The reel time under a tap: the tapped segment's start plus how far across it. */
+function seekTimeAt(e: ReactMouseEvent): number | null {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-seek-start]")
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  const f = r.width > 0 ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : 0
+  return Number(el.dataset.seekStart) + f * Number(el.dataset.seekLen)
+}
+
+/** Marks a segment of the strip with where it sits in the reel, for tap-to-jump. */
+const seekAttrs = (start: number | undefined, len: number) =>
+  start == null ? {} : { "data-seek-start": start.toFixed(3), "data-seek-len": Math.max(0, len).toFixed(3) }
 
 const MAX_TIMELINE_PX = 12000
 
@@ -356,10 +405,13 @@ export function TimelineTrack({
   onTrimOutro,
   onReorder,
   onTrimClip,
+  onTrimPreview,
   onAddGoalAtReelTime,
   clipStarts,
   replaySecondsByClip,
   totalDuration,
+  playing = false,
+  onSeekReel,
 }: Props) {
   // Fits the whole reel by default; "Zoom in" shows about 12 s across for fine trimming.
   const [zoomed, setZoomed] = useState(false)
@@ -417,6 +469,11 @@ export function TimelineTrack({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomed])
   const timelineWidthPx = Math.max(totalReelDuration * effectivePxPerSec, 320)
+  // Where the intro and outro cards sit in the reel (for tap-to-jump).
+  const lastIntroClip = introRoleClips[introRoleClips.length - 1]
+  const introCardStart = lastIntroClip ? (clipStarts?.get(lastIntroClip.id) ?? 0) + (lastIntroClip.trimEnd - lastIntroClip.trimStart) : 0
+  const firstOutroStart = outroRoleClips[0] ? clipStarts?.get(outroRoleClips[0].id) : undefined
+  const outroCardStart = (firstOutroStart ?? totalReelDuration) - outroDuration
 
   const goalMarkers = clipStarts
     ? goals.flatMap((g) => {
@@ -454,7 +511,10 @@ export function TimelineTrack({
 
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-end">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="truncate text-[11px] text-neutral-500">
+          {onSeekReel ? (playing ? "Tap the timeline to jump to any point" : "Tap the time bar to play from there") : ""}
+        </span>
         <button type="button" onClick={() => setZoomed((z) => !z)}
           className="rounded-md border border-neutral-700 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-800">
           {zoomed ? "Show whole reel" : "Zoom in to trim"}
@@ -465,6 +525,14 @@ export function TimelineTrack({
       <div
         className={`relative${onAddGoalAtReelTime ? " cursor-crosshair" : ""}`}
         style={{ width: timelineWidthPx, minWidth: "100%" }}
+        onClickCapture={(e) => {
+          // While the reel plays, a tap jumps there instead of stopping to edit.
+          if (!playing || !onSeekReel) return
+          const t = seekTimeAt(e)
+          if (t == null) return
+          e.stopPropagation(); e.preventDefault()
+          onSeekReel(t)
+        }}
         onClick={(e) => {
           if (!onAddGoalAtReelTime || totalReelDuration <= 0) return
           const rect = e.currentTarget.getBoundingClientRect()
@@ -473,8 +541,16 @@ export function TimelineTrack({
           onAddGoalAtReelTime(Math.max(0, Math.min(reelTimeSec, totalReelDuration)))
         }}
       >
-        {/* Time ruler */}
-        <div className="relative mb-1 h-5 border-b border-neutral-700 bg-neutral-950">
+        {/* Time ruler: tap to play the reel from there */}
+        <div className={`relative mb-1 h-6 border-b border-neutral-700 bg-neutral-950${onSeekReel ? " cursor-pointer hover:bg-neutral-900" : ""}`}
+          title={onSeekReel ? "Tap to play the reel from here" : undefined}
+          {...seekAttrs(onSeekReel ? 0 : undefined, totalReelDuration)}
+          onClick={(e) => {
+            if (!onSeekReel) return
+            e.stopPropagation()
+            const t = seekTimeAt(e)
+            if (t != null) onSeekReel(t)
+          }}>
           {ticks.map((t) => (
             <div
               key={t}
@@ -502,6 +578,7 @@ export function TimelineTrack({
                 key={clip.id}
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onSelectClip(clip.id) }}
+                {...seekAttrs(clipStarts?.get(clip.id), trimmedDuration)}
                 style={{ width: widthPx, minWidth: Math.min(56, widthPx) }}
                 className={`group relative flex shrink-0 flex-col overflow-hidden rounded-lg border transition-colors ${
                   selectedClipId === clip.id
@@ -541,6 +618,7 @@ export function TimelineTrack({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onSelectIntro() }}
+              {...seekAttrs(introCardStart, introDuration)}
               className={`group relative flex shrink-0 flex-col overflow-hidden rounded-lg border transition-colors ${
                 introSelected
                   ? "border-yellow-500 ring-1 ring-yellow-500/40"
@@ -590,11 +668,14 @@ export function TimelineTrack({
                       widthPx={widthPx}
                       pxPerSec={effectivePxPerSec}
                       goalTimesInClip={goalTimesByClip.get(clip.id) ?? []}
+                      reelStart={clipStarts?.get(clip.id)}
                       onSelect={onSelectClip}
                       onTrim={onTrimClip}
+                      onTrimPreview={onTrimPreview}
                     />
                     {replaySeconds > 0 && (
                       <div title={`Goal replay · ${replaySeconds.toFixed(1)}s`}
+                        {...seekAttrs(clipStarts?.has(clip.id) ? clipStarts.get(clip.id)! + trimmedDuration : undefined, replaySeconds)}
                         className="flex shrink-0 items-center justify-center rounded-lg border border-yellow-700/60 bg-yellow-500/10 text-[9px] font-bold tracking-wide text-yellow-400"
                         style={{ width: Math.max(28, (replaySeconds / totalReelDuration) * timelineWidthPx) }}>
                         ↺
@@ -612,6 +693,7 @@ export function TimelineTrack({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onSelectOutro() }}
+              {...seekAttrs(outroCardStart, outroDuration)}
               className={`relative flex shrink-0 flex-col overflow-hidden rounded-lg border transition-colors ${
                 outroSelected
                   ? "border-yellow-500 ring-1 ring-yellow-500/40"
@@ -646,6 +728,7 @@ export function TimelineTrack({
                 key={clip.id}
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onSelectClip(clip.id) }}
+                {...seekAttrs(clipStarts?.get(clip.id), trimmedDuration)}
                 style={{ width: widthPx, minWidth: Math.min(56, widthPx) }}
                 className={`group relative flex shrink-0 flex-col overflow-hidden rounded-lg border transition-colors ${
                   selectedClipId === clip.id

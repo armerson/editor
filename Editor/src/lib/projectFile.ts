@@ -1,6 +1,11 @@
 // Turning the editor's state into the saved / rendered project JSON, and back.
+import { isClipZoomed } from "../../../Renderer/src/lib/clipZoom"
+import { cleanFraming, cleanSourceAspect } from "../../../Renderer/src/lib/clipFraming"
+import { cleanClipVolume, cleanMutedMoments } from "../../../Renderer/src/lib/clipAudio"
 import type { ProjectJson } from "../../../Renderer/src/data/projectAdapter"
-import type { AspectRatioPreset, Clip, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "../types"
+import type { AspectRatioPreset, CardBackgroundState, Clip, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "../types"
+import { DEFAULT_CARD_BACKGROUND } from "../types"
+import { lineupsForProject, statsForProject, type LineupsState, type StatsState } from "./matchCards"
 
 export const DEFAULT_INTRO: IntroData = {
   teamName: "",
@@ -42,8 +47,16 @@ export type EditorState = {
   music: MusicState
   /** Goal replays in slow motion (true) or at normal speed. */
   replaySlowMotion: boolean
+  replayLength?: "short" | "normal" | "long"
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
+  glowUp?: boolean
+  /** Line-ups card after the intro. */
+  lineups?: LineupsState
+  /** Match stats card before the outro. */
+  stats?: StatsState
+  /** Background behind the intro, line-ups, stats and outro cards. */
+  cardBackground?: CardBackgroundState
 }
 
 /**
@@ -91,6 +104,12 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
       showScorerAfterGoal: c.showScorerAfterGoal,
       role: c.role ?? "normal",
       muteAudio: c.muteAudio ?? false,
+      ...(isClipZoomed(c.zoom) ? { zoom: c.zoom } : {}),
+      ...(isClipZoomed(c.replayZoom) ? { replayZoom: c.replayZoom } : {}),
+      ...(cleanFraming(c.framing) ? { framing: cleanFraming(c.framing) } : {}),
+      ...(cleanSourceAspect(c.sourceAspect) ? { sourceAspect: cleanSourceAspect(c.sourceAspect) } : {}),
+      ...(cleanClipVolume(c.volume) !== undefined ? { volume: cleanClipVolume(c.volume) } : {}),
+      ...(cleanMutedMoments(c.mutedMoments) ? { mutedMoments: cleanMutedMoments(c.mutedMoments) } : {}),
       ...(remoteOf(c) ? { src: unwrapProxyUrl(remoteOf(c)!) } : {}),
       // Thumbnails are small data URLs, needed in the clip list after a restore.
       ...(c.thumbnail ? { thumbnail: c.thumbnail } : {}),
@@ -122,9 +141,39 @@ export function buildProjectSnapshot(s: EditorState): ProjectData {
       ...(s.music.track?.url?.startsWith("http") ? { musicUrl: unwrapProxyUrl(s.music.track.url) } : {}),
     },
     transitions: s.clips.map(() => ({ type: "cut", durationSeconds: 0 })),
-    replay: { slowMotion: s.replaySlowMotion },
+    replay: { slowMotion: s.replaySlowMotion, ...(s.replayLength && s.replayLength !== "normal" ? { length: s.replayLength } : {}) },
     credit: s.credit ?? false,
+    ...(s.glowUp ? { glowUp: true } : {}),
+    ...(s.lineups ? { lineups: lineupsForProject(s.lineups) } : {}),
+    ...(s.stats ? { stats: statsForProject(s.stats) } : {}),
+    // Saved files keep only lasting addresses (data:/https:), never a blob: one.
+    ...cardBackgroundForProject(s.cardBackground, (u) => (isLasting(u) ? lasting(u) : "")),
   }
+}
+
+/**
+ * The cards' background for the project file, or nothing for the original
+ * dark look. `addr` turns the photo's address into the one to save or render.
+ */
+function cardBackgroundForProject(bg: CardBackgroundState | undefined, addr: (url: string) => string) {
+  if (!bg) return {}
+  if (bg.style === "colour" && bg.color) return { cardBackground: { style: "colour", color: bg.color } }
+  if (bg.style === "photo" && bg.imageUrl) {
+    const url = bg.imageUrl.startsWith("data:") || bg.imageUrl.startsWith("http") || bg.imageUrl.startsWith("blob:") ? addr(bg.imageUrl) : ""
+    return url ? { cardBackground: { style: "photo", imageUrl: url, dim: bg.dim } } : {}
+  }
+  return {}
+}
+
+/** Editor state from a saved project's cardBackground (older projects: dark). */
+export function cardBackgroundFromProject(raw: unknown): CardBackgroundState {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>
+  const color = typeof r.color === "string" && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : ""
+  const imageUrl = typeof r.imageUrl === "string" ? r.imageUrl : ""
+  const dim = typeof r.dim === "number" && Number.isFinite(r.dim) ? Math.min(0.9, Math.max(0.3, r.dim)) : DEFAULT_CARD_BACKGROUND.dim
+  if (r.style === "colour" && color) return { ...DEFAULT_CARD_BACKGROUND, style: "colour", color }
+  if (r.style === "photo" && imageUrl) return { ...DEFAULT_CARD_BACKGROUND, style: "photo", imageUrl, dim }
+  return { ...DEFAULT_CARD_BACKGROUND }
 }
 
 /**
@@ -148,6 +197,7 @@ export function buildDeviceProject(s: EditorState): ProjectJson {
     },
     outro: { ...snap.outro, sponsorLogoUrls: s.outro.sponsorLogoUrls.filter(Boolean).map(local) },
     music: { ...snap.music, ...(s.music.track?.url ? { musicUrl: local(s.music.track.url) } : {}) },
+    ...cardBackgroundForProject(s.cardBackground, local),
   } as unknown as ProjectJson
 }
 

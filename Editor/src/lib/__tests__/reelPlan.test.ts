@@ -47,3 +47,25 @@ describe("scoreAt", () => {
     expect(scoreAt({ scoreboard: sb, goals, order: ["a", "b"], clipId: "a", timeInClip: 11 }).scorer).toBeNull()
   })
 })
+
+describe("reelPointAt (skip to a point)", () => {
+  const mk = (id: string, len: number, role?: "intro" | "outro") => clip(id, 10, 10 + len, role ? { role } : {})
+  it("finds the intro card, a clip and the outro card", async () => {
+    const { reelPointAt } = await import("../reelPlan")
+    const plan = buildReelPlan([mk("a", 5), mk("b", 4)], 3, 6)
+    expect(reelPointAt(plan, 1, 3, 6)).toEqual({ kind: "intro", into: 1 })
+    expect(reelPointAt(plan, 4, 3, 6)).toEqual({ kind: "clip", index: 0, timeInClip: 11 })
+    expect(reelPointAt(plan, 9.5, 3, 6)).toEqual({ kind: "clip", index: 1, timeInClip: 11.5 })
+    expect(reelPointAt(plan, 14, 3, 6)).toEqual({ kind: "outro", into: 2 })
+    expect(reelPointAt(plan, 99, 3, 6)?.kind).toBe("outro")
+    expect(reelPointAt(plan, -5, 3, 6)).toEqual({ kind: "intro", into: 0 })
+  })
+  it("places the cards between intro-role and outro-role clips", async () => {
+    const { reelPointAt } = await import("../reelPlan")
+    const plan = buildReelPlan([mk("i", 2, "intro"), mk("a", 5), mk("o", 2, "outro")], 3, 4)
+    expect(reelPointAt(plan, 1, 3, 4)).toEqual({ kind: "clip", index: 0, timeInClip: 11 })
+    expect(reelPointAt(plan, 3, 3, 4)).toEqual({ kind: "intro", into: 1 })
+    expect(reelPointAt(plan, 11, 3, 4)).toEqual({ kind: "outro", into: 1 })
+    expect(reelPointAt(plan, 15, 3, 4)).toEqual({ kind: "clip", index: 2, timeInClip: 11 })
+  })
+})

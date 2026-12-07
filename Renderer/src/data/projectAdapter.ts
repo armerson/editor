@@ -4,6 +4,9 @@
  * Respects trimStart/trimEnd, keeps intro, music, scoreboard, goals, and lower-third support.
  */
 
+import { cleanClipZoom } from "../lib/clipZoom"
+import { cleanFraming, cleanSourceAspect } from "../lib/clipFraming"
+import { cleanClipVolume, cleanMutedMoments } from "../lib/clipAudio"
 import type {
   HighlightReelData,
   IntroCardData,
@@ -11,11 +14,28 @@ import type {
   ClipData,
   MusicTrackData,
   ScoreboardOverlayData,
+  ScoreboardStyle,
+  CardBackgroundData,
+  LineupPlayer,
+  LineupsCardData,
+  MatchStatRow,
+  MatchStatsCardData,
   LowerThirdsOverlayData,
   GoalEvent,
   GoalSide,
 } from "../types/reel"
-import { replayRate, withReplays } from "../lib/replays"
+import { replayRate, withReplays, isReplayLength, type ReplayLength } from "../lib/replays"
+import { SCOREBOARD_STYLES } from "../types/reel"
+
+/** A known scoreboard style, or undefined (classic) for anything else. */
+export function scoreboardStyle(value: unknown): ScoreboardStyle | undefined {
+  return SCOREBOARD_STYLES.includes(value as ScoreboardStyle) ? (value as ScoreboardStyle) : undefined
+}
+
+/** A #rgb / #rrggbb colour, or undefined, so a project file can't inject CSS. */
+export function validColor(value: unknown): string | undefined {
+  return typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim()) ? value.trim() : undefined
+}
 
 /** Project JSON clip shape (editor export) */
 export type ProjectClip = {
@@ -33,6 +53,14 @@ export type ProjectClip = {
   showScorerAfterGoal?: boolean
   /** When true the clip's original audio track is silenced in the render. */
   muteAudio?: boolean
+  /** Zoom on part of the picture; cleaned by cleanClipZoom. */
+  zoom?: unknown
+  replayZoom?: unknown
+  framing?: unknown
+  sourceAspect?: unknown
+  /** The clip's sound 0–1 and silenced moments; cleaned by lib/clipAudio. */
+  volume?: unknown
+  mutedMoments?: unknown
   [key: string]: unknown
 }
 
@@ -61,6 +89,8 @@ export type ProjectScoreboard = {
   awayTeamName?: string
   homeScore?: number
   awayScore?: number
+  style?: string
+  accentColor?: string
   [key: string]: unknown
 }
 
@@ -100,9 +130,14 @@ export type ProjectJson = {
   lowerThird?: Record<string, unknown>
   goals?: unknown[]
   /** Goal replays: slow motion unless slowMotion is false. */
-  replay?: { slowMotion?: boolean }
+  replay?: { slowMotion?: boolean; length?: string }
   /** "Made with QuickCut" on the outro card. */
   credit?: boolean
+  glowUp?: boolean
+  /** Line-ups card after the intro: { home: [{number, name}], away: [...], durationSeconds } */
+  lineups?: unknown
+  /** Match stats card before the outro: { rows: [{label, home, away, unit}], source, durationSeconds } */
+  stats?: unknown
   transitions?: unknown[]
   [key: string]: unknown
 }
@@ -207,6 +242,12 @@ export function projectJsonToHighlightReelData(
       minuteMarker: pc.minuteMarker,
       showScorerAfterGoal: pc.showScorerAfterGoal,
       muteAudio: typeof pc.muteAudio === "boolean" ? pc.muteAudio : false,
+      ...(cleanClipZoom(pc.zoom) ? { zoom: cleanClipZoom(pc.zoom) } : {}),
+      ...(cleanClipZoom(pc.replayZoom) ? { replayZoom: cleanClipZoom(pc.replayZoom) } : {}),
+      ...(cleanFraming(pc.framing) ? { framing: cleanFraming(pc.framing) } : {}),
+      ...(cleanSourceAspect(pc.sourceAspect) ? { sourceAspect: cleanSourceAspect(pc.sourceAspect) } : {}),
+      ...(cleanClipVolume(pc.volume) !== undefined ? { volume: cleanClipVolume(pc.volume) } : {}),
+      ...(cleanMutedMoments(pc.mutedMoments) ? { mutedMoments: cleanMutedMoments(pc.mutedMoments) } : {}),
     })
   }
 
@@ -322,6 +363,10 @@ export function projectJsonToHighlightReelData(
         awayTeamName: sb!.awayTeamName,
         homeScore: sb!.homeScore,
         awayScore: sb!.awayScore,
+        style: scoreboardStyle(sb!.style),
+        accentColor: validColor(sb!.accentColor),
+        homeBadgeUrl: homeBadge,
+        awayBadgeUrl: awayBadge,
       }
     : undefined
 
@@ -330,7 +375,7 @@ export function projectJsonToHighlightReelData(
     : undefined
 
   const goals = parseGoals(project.goals)
-  const replay = { slowMotion: project.replay?.slowMotion !== false }
+  const replay = { slowMotion: project.replay?.slowMotion !== false, ...(isReplayLength(project.replay?.length) ? { length: project.replay!.length as ReplayLength } : {}) }
   const rate = replayRate(replay)
   // Replay segments get an explicit reel length (slow motion stretches them).
   const reelClips: ClipData[] = withReplays(clips, goals, replay).map((c) =>
@@ -352,12 +397,89 @@ export function projectJsonToHighlightReelData(
   return {
     intro,
     outro,
+    lineups: parseLineups(project.lineups),
+    stats: parseStats(project.stats),
+    cardBackground: parseCardBackground(project.cardBackground),
     clips: reelClips,
     goals,
     replay,
     credit: project.credit === true,
+    glowUp: project.glowUp === true,
     music,
     scoreboard,
     lowerThirds,
   }
+}
+const text = (v: unknown, max: number): string | undefined =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : typeof v === "number" ? String(v).slice(0, max) : undefined
+
+const seconds = (v: unknown, fallback: number): number =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.min(v, 30) : fallback
+
+function players(list: unknown): LineupPlayer[] {
+  if (!Array.isArray(list)) return []
+  const out: LineupPlayer[] = []
+  for (const p of list.slice(0, 25)) {
+    const rec = (p ?? {}) as Record<string, unknown>
+    const name = text(rec.name, 40)
+    if (name) out.push({ name, ...(text(rec.number, 3) ? { number: text(rec.number, 3) } : {}) })
+  }
+  return out
+}
+
+/** The line-ups card from a project file, or undefined if there are no players. */
+export function parseLineups(raw: unknown): LineupsCardData | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const r = raw as Record<string, unknown>
+  if (r.enabled === false) return undefined
+  const home = players(r.home)
+  const away = players(r.away)
+  if (!home.length && !away.length) return undefined
+  return {
+    home,
+    away,
+    homeFormation: text(r.homeFormation, 12),
+    awayFormation: text(r.awayFormation, 12),
+    durationSeconds: seconds(r.durationSeconds, 6),
+  }
+}
+
+/** The match stats card from a project file, or undefined if there are no complete rows. */
+export function parseStats(raw: unknown): MatchStatsCardData | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const r = raw as Record<string, unknown>
+  if (r.enabled === false) return undefined
+  const rows: MatchStatRow[] = []
+  for (const row of Array.isArray(r.rows) ? r.rows.slice(0, 12) : []) {
+    const rec = (row ?? {}) as Record<string, unknown>
+    const label = text(rec.label, 30)
+    const home = Number(rec.home)
+    const away = Number(rec.away)
+    if (!label || rec.home === "" || rec.away === "" || rec.home == null || rec.away == null) continue
+    if (!Number.isFinite(home) || !Number.isFinite(away) || home < 0 || away < 0) continue
+    rows.push({ label, home, away, ...(text(rec.unit, 4) ? { unit: text(rec.unit, 4) } : {}) })
+  }
+  if (!rows.length) return undefined
+  return { rows, source: text(r.source, 40), durationSeconds: seconds(r.durationSeconds, 7) }
+}
+
+/**
+ * The cards' background from the project file. Anything unknown or incomplete
+ * falls back to the original dark look (undefined). Photos must be an image
+ * data: address or a web/device address, so a file can't point CSS elsewhere.
+ */
+export function parseCardBackground(raw: unknown): CardBackgroundData | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const r = raw as Record<string, unknown>
+  if (r.style === "colour") {
+    const color = validColor(r.color)
+    return color ? { style: "colour", color } : undefined
+  }
+  if (r.style === "photo") {
+    const url = typeof r.imageUrl === "string" ? r.imageUrl.trim() : ""
+    if (!/^(data:image\/|https?:\/\/|blob:)/i.test(url)) return undefined
+    const dim = typeof r.dim === "number" && Number.isFinite(r.dim) ? Math.min(0.9, Math.max(0.3, r.dim)) : 0.65
+    return { style: "photo", imageUrl: url, dim }
+  }
+  return undefined
 }

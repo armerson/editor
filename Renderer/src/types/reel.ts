@@ -71,7 +71,32 @@ export type ClipData = {
   playbackRate?: number;
   /** Set on goal replay segments: the id of the clip being replayed (see lib/replays.ts). */
   replayOf?: string;
+  /** Zoom on part of the picture (see lib/clipZoom.ts). */
+  zoom?: ClipZoom;
+  /** Zoom for this clip's goal replays; without it a replay holds `zoom`. */
+  replayZoom?: ClipZoom;
+  /** Where the clip sits when the reel's shape crops it (lib/clipFraming.ts). */
+  framing?: ClipFraming;
+  /** The clip's own width ÷ height, needed to place it by `framing`. */
+  sourceAspect?: number;
+  /** The clip's own sound, 0–1 (default 1). See lib/clipAudio.ts. */
+  volume?: number;
+  /** Moments silenced in the clip's sound, e.g. a swear word. */
+  mutedMoments?: MutedMoment[];
 };
+
+/** 0–1 across (x) and down (y): which part of a cropped clip shows; 0.5 is the middle. */
+export type ClipFraming = { x: number; y: number };
+
+/** A silenced stretch of a clip's sound, in seconds of the clip's video. */
+export type MutedMoment = { start: number; end: number };
+
+/**
+ * Zoom on a clip: scale (1–3) around a point, 0–1 across and down the picture
+ * as shown in the reel. "push" starts on the full picture and eases in to the
+ * zoom over the clip; otherwise the clip is zoomed throughout.
+ */
+export type ClipZoom = { scale: number; x: number; y: number; mode?: 'push' };
 
 export type GoalSide = 'home' | 'away';
 
@@ -108,9 +133,25 @@ export type MusicTrackData = {
   loop?: boolean;
 };
 
+/**
+ * Scoreboard look. 'classic' is the original dark box (the default, so older
+ * projects render unchanged); 'broadcast' is a TV-style bar with badges and
+ * the club colour; 'minimal' is a small pill that covers as little of the
+ * pitch as possible (good for vertical video).
+ */
+export type ScoreboardStyle = 'classic' | 'broadcast' | 'minimal';
+export const SCOREBOARD_STYLES: ScoreboardStyle[] = ['classic', 'broadcast', 'minimal'];
+
 /** Scoreboard overlay (e.g. team names, score, clock) */
 export type ScoreboardOverlayData = {
   visible?: boolean;
+  /** Look of the scoreboard (default 'classic'). */
+  style?: ScoreboardStyle;
+  /** Club colour (CSS hex), used by the broadcast and minimal styles. */
+  accentColor?: string;
+  /** Badges shown by the broadcast style (data: or https: addresses). */
+  homeBadgeUrl?: string;
+  awayBadgeUrl?: string;
   homeTeamName?: string;
   awayTeamName?: string;
   homeScore?: number;
@@ -122,6 +163,8 @@ export type ScoreboardOverlayData = {
   /** Optional: show a scorer callout when a goal happens. */
   scorerName?: string;
   scorerSide?: GoalSide;
+  /** Seconds since the goal while the scorer line flashes "GOAL!" (components/ScorerLabel.tsx). */
+  goalFlash?: number;
 };
 
 /** Lower-thirds overlay (e.g. player name, title) */
@@ -143,6 +186,36 @@ export type OutroCardData = {
   durationSeconds: number;
 };
 
+/** One player on the line-ups card. */
+export type LineupPlayer = { number?: string; name: string };
+
+/** Line-ups card, shown straight after the intro card. */
+export type LineupsCardData = {
+  home: LineupPlayer[];
+  away: LineupPlayer[];
+  /** e.g. "4-4-2", shown under each team name when set. */
+  homeFormation?: string;
+  awayFormation?: string;
+  durationSeconds: number;
+};
+
+/** One line of the match stats card; your team is home (left). */
+export type MatchStatRow = {
+  label: string;
+  home: number;
+  away: number;
+  /** Shown after the number, e.g. "%" or " km". */
+  unit?: string;
+};
+
+/** Match stats card, shown just before the outro card. */
+export type MatchStatsCardData = {
+  rows: MatchStatRow[];
+  /** Small credit line, e.g. "Stats: Veo". */
+  source?: string;
+  durationSeconds: number;
+};
+
 /** Full highlight reel input — matches editor export shape */
 export type HighlightReelData = {
   /**
@@ -155,6 +228,12 @@ export type HighlightReelData = {
   intro: IntroCardData;
   /** Outro card shown last */
   outro?: OutroCardData;
+  /** Line-ups card after the intro card (optional). */
+  lineups?: LineupsCardData;
+  /** Match stats card before the outro card (optional). */
+  stats?: MatchStatsCardData;
+  /** Background behind the intro, line-ups, stats and outro cards (default: dark). */
+  cardBackground?: CardBackgroundData;
   /** Ordered list of video clips */
   clips: ClipData[];
   /** Goal events (used for cumulative scoreboard) */
@@ -167,8 +246,26 @@ export type HighlightReelData = {
   lowerThirds?: LowerThirdsOverlayData;
   /** Show "Made with QuickCut" on the outro card. */
   credit?: boolean;
+  /** Brighter, richer clips (lib/glowUp.ts). */
+  glowUp?: boolean;
   /** Goal replay settings (slow motion by default). */
-  replay?: { slowMotion?: boolean };
+  replay?: { slowMotion?: boolean; length?: 'short' | 'normal' | 'long' };
   /** Optional FPS override (default 30) */
   fps?: number;
+};
+
+/**
+ * Background shared by the intro, line-ups, stats and outro cards.
+ * 'dark' is the original look; 'colour' is a darkened club-colour gradient;
+ * 'photo' is a picture (a ground, a team photo) darkened so text stays readable.
+ */
+export type CardBackgroundStyle = 'dark' | 'colour' | 'photo';
+export type CardBackgroundData = {
+  style: CardBackgroundStyle;
+  /** #rrggbb, for 'colour'. */
+  color?: string;
+  /** data:, https: or (on the device) blob: address, for 'photo'. */
+  imageUrl?: string;
+  /** How much to darken a photo, 0.3–0.9 (default 0.65). */
+  dim?: number;
 };

@@ -11,16 +11,20 @@ import { HighlightReel, getHighlightReelDurationInFrames, type HighlightReelProp
 import { projectJsonToHighlightReelData, type ProjectJson } from "../../../Renderer/src/data/projectAdapter"
 import { OUTPUT_PRESETS } from "../../../Renderer/src/presets/output"
 
-export type LocalQuality = "720p" | "1080p"
+export type LocalQuality = "720p" | "1080p" | "4K"
 export type LocalRenderProgress = { stage: "preparing" | "rendering" | "finishing"; progress: number; framesDone: number; totalFrames: number }
 export type LocalRenderResult = { blob: Blob; durationInFrames: number; fps: number; width: number; height: number; renderMs: number }
 
 const FPS = 30
 
-/** Output size for a project preset and quality: 1080p presets scaled to 720p when asked. */
+/** 4K gets YouTube's recommended rate (35 Mbit/s at 30 fps); the "high" preset alone gave about 9. */
+const videoBitrateFor = (quality: LocalQuality) => (quality === "4K" ? 35_000_000 : "high" as const)
+
+/** Output size for a project preset and quality: the 1080p presets scaled to 720p or up to 4K (2160p). */
 export function outputSize(presetId: string | undefined, quality: LocalQuality) {
   const preset = OUTPUT_PRESETS[presetId && presetId in OUTPUT_PRESETS ? presetId : "landscape"]!
-  const scale = quality === "720p" ? 720 / Math.min(preset.width, preset.height) : 1
+  const short = Math.min(preset.width, preset.height)
+  const scale = quality === "720p" ? 720 / short : quality === "4K" ? 2160 / short : 1
   // H.264 needs even dimensions.
   const even = (n: number) => Math.round(n / 2) * 2
   return { presetId: preset.id, baseWidth: preset.width, baseHeight: preset.height, scale, width: even(preset.width * scale), height: even(preset.height * scale) }
@@ -42,7 +46,7 @@ export async function checkLocalRender(presetId: string | undefined, quality: Lo
   const size = outputSize(presetId, quality)
   await ensureAacEncoder()
   try {
-    const result = await canRenderMediaOnWeb({ width: size.width, height: size.height, container: "mp4", videoCodec: "h264", audioCodec: "aac" })
+    const result = await canRenderMediaOnWeb({ width: size.width, height: size.height, container: "mp4", videoCodec: "h264", audioCodec: "aac", videoBitrate: videoBitrateFor(quality) })
     if (result.canRender) return { ok: true }
     return { ok: false, reason: result.issues?.map((i) => i.message).join(" ") || "This browser can't encode H.264 MP4 at this size." }
   } catch (err) {
@@ -93,7 +97,7 @@ export async function renderReelOnDevice(
     container: "mp4",
     videoCodec: "h264",
     audioCodec: "aac",
-    videoBitrate: "high",
+    videoBitrate: videoBitrateFor(options.quality),
     // "no-preference": the browser uses the hardware encoder when there is one
     // and falls back to software, instead of failing on devices without one.
     hardwareAcceleration: "no-preference",

@@ -1,11 +1,21 @@
-// v3 — scorer inside the scoreboard box, below the score row
+// Three looks: classic (v3 — scorer inside the box, below the score row), broadcast and minimal.
 import React from 'react';
+import { ScorerLine } from './ScorerLabel';
+import { safeArea } from '../lib/safeArea';
 import { AbsoluteFill, useVideoConfig } from 'remotion';
 import type { ScoreboardOverlayData } from '../types/reel';
+import { BroadcastScoreboard, MinimalScoreboard } from './ScoreboardStyles';
 
 type ScoreboardOverlayProps = ScoreboardOverlayData;
 
-export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
+export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = (props) => {
+  if (props.visible === false) return null;
+  if (props.style === 'broadcast') return <BroadcastScoreboard {...props} />;
+  if (props.style === 'minimal') return <MinimalScoreboard {...props} />;
+  return <ClassicScoreboard {...props} />;
+};
+
+const ClassicScoreboard: React.FC<ScoreboardOverlayProps> = ({
   visible = true,
   homeTeamName = 'HOME',
   awayTeamName = 'AWAY',
@@ -14,6 +24,7 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
   clockOrPeriod = '',
   scorerName,
   scorerSide,
+  goalFlash,
 }) => {
   const { width, height } = useVideoConfig();
   // Scale relative to 1080p reference so the overlay looks identical
@@ -28,7 +39,7 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
         pointerEvents: 'none',
         justifyContent: 'flex-start',
         alignItems: 'flex-start',
-        paddingTop: Math.round(24 * s),
+        paddingTop: Math.round(24 * s) + safeArea(width, height).top,
         paddingLeft: Math.round(24 * s),
       }}
     >
@@ -98,8 +109,8 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              <span>{scorerSide === 'home' ? `⚽ ${scorerName}` : ''}</span>
-              <span>{scorerSide === 'away' ? `⚽ ${scorerName}` : ''}</span>
+              <span>{scorerSide === 'home' ? <ScorerLine name={scorerName} flash={goalFlash} /> : null}</span>
+              <span>{scorerSide === 'away' ? <ScorerLine name={scorerName} flash={goalFlash} /> : null}</span>
             </div>
           ) : null}
         </div>

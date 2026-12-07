@@ -63,6 +63,34 @@ export. Recognised headers (any case): time / timestamp / seconds /
 moment_seconds; category / tag / type / event / label; player / players
 (several separated by `;`); note / notes / comment / description; start / end.
 
+### Team stats for the highlights reel: `quickcut.match-stats.v1`
+
+Highlights → Match → Match stats → "Import Veo stats…" (or paste under More
+options). Fills the stats card shown before the outro.
+
+```json
+{
+  "format": "quickcut.match-stats.v1",
+  "source": "Stats: Veo",
+  "rows": [
+    { "label": "Possession", "home": 54, "away": 46, "unit": "%" },
+    { "label": "Shots", "home": 14, "away": 8 }
+  ]
+}
+```
+
+`home` is always the coach's team. The same button also reads a Veo match
+report as it comes from Veo, or as the club's Veo tool returns it
+(`veo_get_match_report` / `veo_get_combined_match_report`: `stats.<section>.<metric>`
+with `{ "own", "opponent" }`, or Veo's `{ "full_time": { "own", "opponent" } }`).
+"own" becomes your team. Possession, shots, shots on target, corners, free
+kicks, fouls, passes, pass accuracy and distance are used when present;
+rates given as 0–1 are shown as percentages. Up to 12 rows; 10 fit on the card.
+
+Line-ups are typed or pasted in the Match step (one player per line, shirt
+number first; after the 11th are subs). Veo only knows shirt numbers, so
+names come from the coach.
+
 ## 2. Files out (Analysis → Review / Export)
 
 | What | Format | For |
@@ -84,6 +112,35 @@ another page it sends `{ type: "quickcut:ready", version: 1 }` to the opener.
 | `{ type: "quickcut:context", payload: <match-context.v1> }` | Adds match details and squad |
 | `{ type: "quickcut:events", payload: <events.v1>, offset?: seconds }` | Adds moments to the video on screen |
 | `{ type: "quickcut:get-report" }` | Replies `{ type: "quickcut:report", payload: <report JSON> }` to the sender |
+
+**Highlights.** The Highlights workspace (`?workspace=highlights`, the
+default) sends `{ type: "quickcut:ready", version: 1, workspace: "highlights" }`
+to its opener and accepts:
+
+| Message to QuickCut | What happens |
+| --- | --- |
+| `{ type: "quickcut:highlights-context", payload: <highlights-context.v1> }` | Fills teams, badges, line-ups, date, competition, sponsors and club colour, and opens the Match step |
+
+```json
+{
+  "format": "quickcut.highlights-context.v1",
+  "team": { "name": "Example FC", "badge": "data:image/png;base64,…", "formation": "4-4-2",
+            "lineup": [{ "number": 1, "name": "Alex Smith" }] },
+  "opponent": { "name": "Rivals", "badge": "https://example.org/rivals.png" },
+  "date": "2026-12-06",
+  "competition": "League Cup",
+  "ageGroup": "",
+  "sponsors": ["data:image/png;base64,…"],
+  "accentColor": "#2547c6"
+}
+```
+
+`team` is always the coach's own side, home or away. Everything is optional
+and only what's sent changes. Images must be `data:image/…` (under 2 MB) or
+`https:`; QuickCut shrinks them and keeps them in the project, so send data
+URLs if your images don't allow cross-site fetching (CORS). Up to 8 sponsors,
+23 players a side (after the 11th are subs). For youth teams send first names
+only.
 
 The first message from a site shows the coach a permission question naming
 the site; the answer is remembered on that device. Adding data and reading

@@ -7,11 +7,12 @@ export function revokeIfBlobUrl(url?: string | null) {
 }
 
 /** A small JPEG thumbnail and the duration of a video file. */
-export function readVideoFile(file: File): Promise<{ thumbnail: string; duration: number }> {
+export function readVideoFile(file: File): Promise<{ thumbnail: string; duration: number; aspect?: number }> {
   return new Promise((resolve) => {
     const video = document.createElement("video")
     const url = URL.createObjectURL(file)
     let duration = 0
+    let aspect: number | undefined
     let settled = false
     const done = (thumbnail: string) => {
       if (settled) return
@@ -20,13 +21,14 @@ export function readVideoFile(file: File): Promise<{ thumbnail: string; duration
       video.removeAttribute("src")
       video.load()
       URL.revokeObjectURL(url)
-      resolve({ thumbnail, duration })
+      resolve({ thumbnail, duration, aspect })
     }
     video.muted = true
     video.playsInline = true
     video.preload = "metadata"
     video.onloadedmetadata = () => {
       duration = Number.isFinite(video.duration) ? video.duration : 0
+      if (video.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight
       video.currentTime = Math.min(1, Math.max(0.1, video.duration / 4 || 0.1))
     }
     video.onseeked = () => {
@@ -79,7 +81,7 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, in
  * Shrinks an image to at most `maxSize` pixels and returns it as a data URL
  * (PNG keeps badge transparency). Small enough to store in the project.
  */
-export async function imageFileToDataUrl(file: File, maxSize = 400): Promise<string> {
+export async function imageFileToDataUrl(file: File, maxSize = 400, quality = 0.9): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -95,9 +97,28 @@ export async function imageFileToDataUrl(file: File, maxSize = 400): Promise<str
     const ctx = canvas.getContext("2d")
     if (!ctx) throw new Error("That image couldn't be read.")
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const webp = canvas.toDataURL("image/webp", 0.9)
-    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png")
+    const webp = canvas.toDataURL("image/webp", quality)
+    if (webp.startsWith("data:image/webp")) return webp
+    // No WebP (older Safari): photos as JPEG to stay small, logos as PNG to keep transparency.
+    return quality < 0.9 ? canvas.toDataURL("image/jpeg", quality) : canvas.toDataURL("image/png")
   } finally {
     URL.revokeObjectURL(url)
+  }
+}
+
+/**
+ * A badge or logo sent by another site, made small and kept inside the project
+ * (so it renders on the device and the server and survives a save). Falls back
+ * to the address as given if it can't be fetched (e.g. a site without CORS).
+ */
+export async function shrinkImageUrl(url: string, maxSize = 400): Promise<string> {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return url
+    const blob = await res.blob()
+    if (!blob.type.startsWith("image/")) return url
+    return await imageFileToDataUrl(new File([blob], "image", { type: blob.type }), maxSize)
+  } catch {
+    return url
   }
 }

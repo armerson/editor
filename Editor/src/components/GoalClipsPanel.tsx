@@ -3,6 +3,7 @@
 import type { Clip, GoalEvent, ScoreboardData } from "../types"
 import type { EditorSettings } from "../lib/settings"
 import { MoreOptions, NumberInput } from "./ui"
+import { replaySeconds } from "../../../Renderer/src/lib/replays"
 
 type Props = {
   settings: EditorSettings
@@ -73,8 +74,8 @@ export function GoalClipsPanel({ settings, setSettings, goals, clips, scoreboard
       <MoreOptions label="Goal clip settings">
       <div className="flex flex-col gap-2 text-xs text-neutral-400">
         <span className="flex items-center gap-1.5">
-          Keep <NumberInput value={settings.goalBefore} min={1} max={30} step={1} className={small} onChange={(goalBefore) => setSettings({ goalBefore })} />s before
-          and <NumberInput value={settings.goalAfter} min={0} max={30} step={1} className={small} onChange={(goalAfter) => setSettings({ goalAfter })} />s after each goal
+          Keep <NumberInput value={settings.goalBefore} min={1} max={30} step={1} className={small} buttons={false} onChange={(goalBefore) => setSettings({ goalBefore })} />s before
+          and <NumberInput value={settings.goalAfter} min={0} max={30} step={1} className={small} buttons={false} onChange={(goalAfter) => setSettings({ goalAfter })} />s after each goal
         </span>
         <label className="flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" checked={settings.autoTrim} onChange={(e) => setSettings({ autoTrim: e.target.checked })} className="h-3.5 w-3.5 accent-yellow-500" /> Trim when I mark a goal
@@ -82,6 +83,19 @@ export function GoalClipsPanel({ settings, setSettings, goals, clips, scoreboard
         <label className="flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" checked={settings.replaySlowMotion} onChange={(e) => setSettings({ replaySlowMotion: e.target.checked })} className="h-3.5 w-3.5 accent-yellow-500" /> Slow-motion replays
         </label>
+        <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Replay length">
+          <span>Replay length</span>
+          {(["short", "normal", "long"] as const).map((len) => {
+            const on = settings.replayLength === len
+            const secs = Math.round(replaySeconds({ slowMotion: settings.replaySlowMotion, length: len }))
+            return (
+              <button key={len} type="button" role="radio" aria-checked={on} onClick={() => setSettings({ replayLength: len })}
+                className={`rounded-md px-2 py-1 text-[11px] font-medium ${on ? "border border-yellow-500/40 bg-yellow-500/20 text-yellow-300" : "border border-neutral-700 bg-neutral-800 text-neutral-400 hover:border-neutral-600"}`}>
+                {len === "short" ? "Short" : len === "normal" ? "Normal" : "Long"} · {secs}s
+              </button>
+            )
+          })}
+        </div>
       </div>
       </MoreOptions>
     </div>

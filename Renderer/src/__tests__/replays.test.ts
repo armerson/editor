@@ -38,4 +38,36 @@ describe('withReplays', () => {
     // 10 s clip + 4.5 s window at half speed = 19 s.
     expect(getHighlightReelDurationInFrames({ ...data, presetId: 'landscape' } as never)).toBe(19 * 30);
   });
+
+  it("a zoomed clip's replay holds the full zoom instead of restarting a slow zoom-in", () => {
+    const zoom = { scale: 2.5, x: 0.2, y: 0.3, mode: 'push' as const };
+    const out = withReplays([{ id: 'a', trimStart: 0, trimEnd: 10, zoom }], [{ id: 'g', clipId: 'a', timeInClip: 5, replay: true }]);
+    expect(out[0].zoom).toEqual(zoom);
+    expect(out[1].replayOf).toBe('a');
+    expect(out[1].zoom).toEqual({ scale: 2.5, x: 0.2, y: 0.3 });
+    const plain = withReplays([{ id: 'b', trimStart: 0, trimEnd: 10 }], [{ id: 'g', clipId: 'b', timeInClip: 5, replay: true }]);
+    expect((plain[1] as { zoom?: unknown }).zoom).toBeUndefined();
+  });
+
+  it('a replay uses its own replay zoom when the clip has one', () => {
+    const replayZoom = { scale: 2, x: 0.7, y: 0.4, mode: 'push' as const };
+    const out = withReplays([{ id: 'a', trimStart: 0, trimEnd: 10, replayZoom }], [{ id: 'g', clipId: 'a', timeInClip: 5, replay: true }]);
+    expect((out[0] as { zoom?: unknown }).zoom).toBeUndefined();
+    expect((out[1] as { zoom?: unknown }).zoom).toEqual(replayZoom);
+  });
+
+  it('replay length: short shows less of the clip, long more', async () => {
+    const { replaySeconds } = await import('../lib/replays');
+    const clip = [{ id: 'a', trimStart: 0, trimEnd: 20 }];
+    const goal = [{ id: 'g', clipId: 'a', timeInClip: 10, replay: true }];
+    const short = withReplays(clip, goal, { length: 'short' })[1]!;
+    const long = withReplays(clip, goal, { length: 'long' })[1]!;
+    const normal = withReplays(clip, goal, {})[1]!;
+    expect([short.trimStart, short.trimEnd]).toEqual([8.5, 11]);
+    expect([normal.trimStart, normal.trimEnd]).toEqual([7, 11.5]);
+    expect([long.trimStart, long.trimEnd]).toEqual([5, 12]);
+    expect(replaySeconds({ length: 'short' })).toBe(5);
+    expect(replaySeconds({})).toBe(9);
+    expect(replaySeconds({ length: 'short', slowMotion: false })).toBe(2.5);
+  });
 });
