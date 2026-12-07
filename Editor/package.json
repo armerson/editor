@@ -21,6 +21,7 @@
     "@tailwindcss/vite": "^4.2.1",
     "firebase": "^12.10.0",
     "mediabunny": "1.66.0",
+    "onnxruntime-web": "^1.22.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "remotion": "4.0.544"

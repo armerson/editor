@@ -348,7 +348,20 @@ export function AnalysisWorkspace({ active }: Props) {
     autoAbort.current = ctrl
     setAuto(0)
     try {
-      const res = await trackOnDevice(src, { from: time, to, start: centre, ringRadius, signal: ctrl.signal, onProgress: (f) => setAuto(Math.min(1, f)) })
+      const opts = { from: time, to, start: centre, ringRadius, signal: ctrl.signal, onProgress: (f: number) => setAuto(Math.min(1, f)) }
+      // VitTrack (on-device AI) first; the classic tracker if it can't run
+      // here. ?tracker=classic forces the classic one, for comparing.
+      let res: Awaited<ReturnType<typeof trackOnDevice>> | null = null
+      if (new URLSearchParams(window.location.search).get("tracker") !== "classic") {
+        try {
+          const { trackWithVit } = await import("./vitFollow")
+          res = await trackWithVit(src, { ...opts, fps: source?.fps })
+        } catch (err) {
+          if (ctrl.signal.aborted) throw err
+          console.warn("VitTrack unavailable, using the classic tracker", err)
+        }
+      }
+      res ??= await trackOnDevice(src, opts)
       // Stay visible to the end of the clip, so a lost ring can be dragged back on.
       let d = setKeyAt({ ...base, end: Math.max(base.end, to) }, time, here.points)
       for (const pt of res.points) {
