@@ -24,3 +24,6 @@ renders/
 
 # Benchmark media (generate locally; see QUICKCUT-2.md)
 Editor/public/bench/
+
+# Wrangler local dev state
+.wrangler/
