@@ -174,14 +174,3 @@ export type ClubProfile = {
   outroDurationSeconds: number
 }
 
-// ── Render state ──────────────────────────────────────────────────────────────
-
-export type RenderStatus = "idle" | "submitting" | "queued" | "rendering" | "done" | "error"
-
-export type RenderState = {
-  status: RenderStatus
-  jobId: string | null
-  progress: number
-  downloadUrl: string | null
-  error: string | null
-}

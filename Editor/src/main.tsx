@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { Shell } from './Shell.tsx'
-import { BetaGate } from './components/BetaGate.tsx'
 
 // A tab opened before an update asks for the old version's files (each
 // deploy renames them), so loading part of the app, such as the video maker,
@@ -26,8 +25,6 @@ if ('serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BetaGate>
-      <Shell />
-    </BetaGate>
+    <Shell />
   </StrictMode>,
 )

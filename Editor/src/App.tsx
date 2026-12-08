@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { ChangeEvent, DragEvent } from "react"
-import { useAuth } from "./context/AuthContext"
-import { AccountMenu } from "./components/AccountMenu"
-import { UpgradeModal } from "./components/UpgradeModal"
-import { RenderLimitError, getRenderStatus, startRender } from "./lib/renderApi"
-import { isFirebaseConfigured, uploadMediaToStorage } from "./firebase"
 import { idbSave, idbGet, idbDelete } from "./idb"
 import { validateProjectForExport } from "./lib/validateProject"
-import type { AspectRatioPreset, CardBackgroundState, Clip, ClipRole, ClubProfile, GoalEvent, IntroData, OutroData, ProjectData, RenderState, ScoreboardData } from "./types"
+import type { AspectRatioPreset, CardBackgroundState, Clip, ClipRole, ClubProfile, GoalEvent, IntroData, OutroData, ProjectData, ScoreboardData } from "./types"
 import { DEFAULT_CARD_BACKGROUND } from "./types"
 import { ClubProfilePanel } from "./components/ClubProfilePanel"
 import { useClubProfiles } from "./hooks/useClubProfiles"
@@ -22,7 +17,6 @@ import { DEFAULT_LINEUPS, DEFAULT_STATS, DEFAULT_STAT_ROWS, lineupsFromProject, 
 import { scoreAt } from "./lib/score"
 import { AspectRatioPicker } from "./components/AspectRatioPicker"
 import { ValidationPanel } from "./components/ValidationPanel"
-import { RenderPanel } from "./components/RenderPanel"
 import { DeviceRenderPanel } from "./components/DeviceRenderPanel"
 import { TimelineTrack } from "./components/TimelineTrack"
 import { GoalDialog } from "./components/GoalDialog"
@@ -37,15 +31,13 @@ import { withReplays } from "../../Renderer/src/lib/replays"
 import { buildReelPlan, cardStarts, clipAtReelTime, clipReelSeconds, isNormalRole, reelPointAt, type PlaybackClip } from "./lib/reelPlan"
 import {
   DEFAULT_INTRO, DEFAULT_OUTRO, buildDeviceProject, buildProjectSnapshot, outroScore, parseProject,
-  remoteOf, safeFileName, shareCaption, type EditorState, type MusicState,
+  safeFileName, shareCaption, type EditorState, type MusicState,
   cardBackgroundFromProject,
 } from "./lib/projectFile"
 import { formatTime } from "./lib/format"
 import { StepNav, type Step } from "./components/StepNav"
 import { StorageTidy } from "./components/StorageTidy"
 import { ExploreTools } from "./components/ExploreTools"
-import { PromoCard } from "./components/PromoCard"
-import { promotionFor } from "./lib/promotions"
 import { imageFileToDataUrl, shrinkImageUrl, importConcurrency, isVideoFile, mapLimit, readVideoFile, revokeIfBlobUrl, sortVideoFiles } from "./lib/media"
 import { loadSettings, saveSettings, type EditorSettings } from "./lib/settings"
 import { cleanClipZoom, clipZoomBox } from "../../Renderer/src/lib/clipZoom"
@@ -68,7 +60,6 @@ const ASPECT_RATIO_CLASS: Record<AspectRatioPreset, string> = {
 }
 
 const DEFAULT_MUSIC: MusicState = { track: null, volume: 0.7, startInReel: 0, startInTrack: 0, endInReel: "", fadeOutDuration: 1, clipAudioOn: true }
-const IDLE_RENDER: RenderState = { status: "idle", jobId: null, progress: 0, downloadUrl: null, error: null }
 
 export default function App({ active = true }: { active?: boolean }) {
   // ── Project state ───────────────────────────────────────────────────────────
@@ -116,10 +107,6 @@ export default function App({ active = true }: { active?: boolean }) {
   const [draftBanner, setDraftBanner] = useState<"restoring" | "restored" | "dismissed" | null>(null)
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null)
   const [dragActive, setDragActive] = useState(false)
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
-  const [renderState, setRenderState] = useState<RenderState>(IDLE_RENDER)
-  const [uploadNote, setUploadNote] = useState<string | null>(null)
-  const { incrementRendersUsed, refreshUser, signedIn, requestSignIn } = useAuth()
   const { profiles: clubProfiles, addProfile: addClubProfile, deleteProfile: deleteClubProfile } = useClubProfiles()
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -185,7 +172,6 @@ export default function App({ active = true }: { active?: boolean }) {
   const recentScorers = [...new Set(goals.map((g) => g.scorerName).filter((n) => n && n !== "Unknown"))].reverse()
 
   const deviceValidationErrors = validateProjectForExport(deviceProject as unknown as ProjectData)
-  const serverBusy = renderState.status === "submitting" || renderState.status === "queued" || renderState.status === "rendering"
   const fileName = safeFileName(projectTitle)
 
   // ── Small helpers ───────────────────────────────────────────────────────────
@@ -419,83 +405,6 @@ export default function App({ active = true }: { active?: boolean }) {
     setOutro((prev) => ({ ...prev, enabled: profile.outroEnabled, sponsorLogoUrls: profile.sponsorLogoUrls, durationSeconds: profile.outroDurationSeconds }))
     toast(`Branding "${profile.name}" applied`)
   }
-
-  // ── Server render (fallback) ────────────────────────────────────────────────
-  // Clips stay on the device until someone chooses the server: only then are
-  // they uploaded (from the copies kept in this browser).
-  async function uploadForServer(): Promise<EditorState> {
-    if (!isFirebaseConfigured()) throw new Error("Server rendering isn't set up here. Use “Make video on this device”.")
-    const updated: Clip[] = []
-    const pending = clips.filter((c) => !remoteOf(c)).length
-    let n = 0
-    for (const c of clips) {
-      if (remoteOf(c)) { updated.push(c); continue }
-      n += 1
-      setUploadNote(`Uploading clip ${n} of ${pending}…`)
-      const file = await idbGet(c.id).catch(() => undefined)
-      if (!file) throw new Error(`“${c.name}” isn't stored on this device any more. Add the file again.`)
-      updated.push({ ...c, remoteUrl: await uploadMediaToStorage("clips", file, c.id) })
-    }
-    let track = music.track
-    if (track && !track.url.startsWith("http")) {
-      setUploadNote("Uploading music…")
-      const file = await idbGet(MUSIC_IDB_KEY).catch(() => undefined)
-      if (!file) throw new Error("The music file isn't stored on this device any more. Add it again.")
-      track = { name: track.name, url: await uploadMediaToStorage("music", file, crypto.randomUUID()) }
-    }
-    setClips((prev) => prev.map((c) => updated.find((u) => u.id === c.id) ?? c))
-    if (track !== music.track) setMusic({ track })
-    setUploadNote(null)
-    return { ...editorState, clips: updated, music: { ...music, track } }
-  }
-
-  const handleRenderOnServer = async () => {
-    if (serverBusy || deviceValidationErrors.length > 0) return
-    // Server renders need an account; making the video on this device doesn't.
-    if (!signedIn) { toast("Sign in to make the video on our server"); requestSignIn(); return }
-    setRenderState({ ...IDLE_RENDER, status: "submitting" })
-    try {
-      const project = buildProjectSnapshot(await uploadForServer())
-      const problems = validateProjectForExport(project)
-      if (problems.length) throw new Error(problems.join(" "))
-      const { jobId } = await startRender(project)
-      incrementRendersUsed()
-      setRenderState({ ...IDLE_RENDER, status: "rendering", jobId })
-    } catch (err) {
-      setUploadNote(null)
-      if (err instanceof RenderLimitError) { setShowUpgradeModal(true); setRenderState(IDLE_RENDER); return }
-      setRenderState({ ...IDLE_RENDER, status: "error", error: err instanceof Error ? err.message : "Render start failed" })
-    }
-  }
-
-  useEffect(() => {
-    if (renderState.status !== "queued" && renderState.status !== "rendering") return
-    const jobId = renderState.jobId
-    if (!jobId) return
-    let cancelled = false
-    let tid: number | undefined
-    const poll = async () => {
-      try {
-        const res = await getRenderStatus(jobId)
-        if (cancelled) return
-        if (res.status === "queued" || res.status === "rendering") {
-          setRenderState((p) => ({ ...p, status: res.status, progress: res.progress ?? p.progress }))
-          tid = window.setTimeout(poll, 2000)
-          return
-        }
-        if (res.status === "done") {
-          setRenderState({ status: "done", jobId, progress: 100, downloadUrl: res.downloadUrl ?? null, error: null })
-          refreshUser()
-          return
-        }
-        setRenderState((p) => ({ ...p, status: "error", downloadUrl: null, error: res.error ?? "Render failed" }))
-      } catch (err) {
-        if (!cancelled) setRenderState((p) => ({ ...p, status: "error", error: err instanceof Error ? err.message : "Status check failed" }))
-      }
-    }
-    tid = window.setTimeout(poll, 2000)
-    return () => { cancelled = true; if (tid !== undefined) window.clearTimeout(tid) }
-  }, [renderState.status, renderState.jobId, refreshUser])
 
   // ── Adding clips (button or drag and drop; files stay on this device) ───────
   // Keep a clip's file in this browser so the reel survives a reload: one at a
@@ -1025,7 +934,6 @@ export default function App({ active = true }: { active?: boolean }) {
         <span className="hidden shrink-0 text-xs text-neutral-500 sm:inline" role="status">
           {toastText ?? (pendingSaves > 0 ? `Keeping ${pendingSaves} clip${pendingSaves === 1 ? "" : "s"} on this device… don't close yet` : autoSaveStatus === "saved" ? "● Saved on this device" : autoSaveStatus === "pending" ? "Saving…" : autoSaveStatus === "failed" ? "⚠ Not saved: this device's storage is full. Export the project file to keep it." : "")}
         </span>
-        <AccountMenu onUpgrade={() => setShowUpgradeModal(true)} />
       </header>
       {toastText && <p className="px-4 pt-1 text-xs text-neutral-300 sm:hidden" role="status">{toastText}</p>}
 
@@ -1228,13 +1136,6 @@ export default function App({ active = true }: { active?: boolean }) {
                   for (const v of [primaryRef.current, bufferRef.current]) if (v) { v.pause(); v.removeAttribute("src"); v.load() }
                 }}
                 onAfterRender={() => { if (selectedClip) loadInto(primaryRef.current, selectedClip) }} />
-              {uploadNote && <p className="text-xs text-neutral-400" role="status">{uploadNote}</p>}
-              {renderState.status !== "idle" && (
-                <RenderPanel renderState={renderState} fileName={fileName}
-                  defaultCaption={[shareCaption(editorState), intro.matchDate ? `📅 ${intro.matchDate}` : "", intro.ageGroup ? `⚽ ${intro.ageGroup}` : ""].filter(Boolean).join(" · ") + "\n#MatchHighlights #Football"}
-                  onReset={() => setRenderState(IDLE_RENDER)} />
-              )}
-              {renderState.status === "done" && <PromoCard promo={promotionFor("done")} label="Also from us" />}
               <MoreOptions label="Other options">
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={handleSaveProject} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs hover:bg-neutral-800">Save a copy</button>
@@ -1248,13 +1149,6 @@ export default function App({ active = true }: { active?: boolean }) {
                 </label>
                 <StorageTidy keep={[...clips.map((c) => c.id), MUSIC_IDB_KEY]} onDone={toast} />
                 <a href="/privacy.html" target="_blank" rel="noreferrer" className="block border-t border-neutral-800 pt-2.5 text-[11px] text-neutral-400 underline">Privacy and safeguarding</a>
-                {renderState.status === "idle" && (
-                  <div className="border-t border-neutral-800 pt-2.5">
-                    <p className="mb-2 text-[11px] text-neutral-500">Device too slow or not supported? The server can make it instead. This uploads your clips and uses a render from your allowance.</p>
-                    <button type="button" onClick={() => void handleRenderOnServer()} disabled={serverBusy || deviceValidationErrors.length > 0}
-                      className="rounded-lg border border-neutral-600 px-3 py-1.5 text-xs font-semibold text-neutral-200 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40">Render on server</button>
-                  </div>
-                )}
               </MoreOptions>
               <ExploreTools />
             </div>
@@ -1262,7 +1156,6 @@ export default function App({ active = true }: { active?: boolean }) {
         </div>
       </main>
 
-      {showUpgradeModal && <UpgradeModal onClose={() => setShowUpgradeModal(false)} />}
     </div>
   )
 }

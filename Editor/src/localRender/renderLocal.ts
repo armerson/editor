@@ -41,12 +41,12 @@ export type LocalSupport = { ok: true } | { ok: false; reason: string }
 /** Whether this browser can render the reel locally (WebCodecs H.264 + AAC). */
 export async function checkLocalRender(presetId: string | undefined, quality: LocalQuality): Promise<LocalSupport> {
   if (typeof window === "undefined" || typeof VideoEncoder === "undefined") {
-    return { ok: false, reason: "This browser can't make videos on the device (no WebCodecs). Use a recent Chrome, Edge or Safari, or render on the server." }
+    return { ok: false, reason: "This browser can't make videos on the device (no WebCodecs). Use a recent Chrome, Edge or Safari." }
   }
   // Older Safari has video WebCodecs but not AudioData, which the renderer
   // needs for the reel's sound: it would fail part-way through otherwise.
   if (typeof AudioData === "undefined") {
-    return { ok: false, reason: "This browser can't make videos with sound on the device. Update Safari or use Chrome, or render on the server." }
+    return { ok: false, reason: "This browser can't make videos with sound on the device. Update Safari or use Chrome." }
   }
   const size = outputSize(presetId, quality)
   await ensureAacEncoder()

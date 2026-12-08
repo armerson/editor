@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { searchMusic, type MusicTrack } from "../lib/renderApi"
+import { searchMusic, type MusicTrack } from "../lib/musicSearch"
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -49,8 +49,8 @@ export function MusicSearch({ onSelectTrack }: Props) {
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : "Search failed"
         setError(msg === "not_configured"
-          ? "JAMENDO_CLIENT_ID is not set on the server. Add it to your Railway environment variables."
-          : msg)
+          ? "Music search isn't set up: add the JAMENDO_CLIENT_ID secret to the Cloudflare Worker."
+          : msg === "unavailable" ? "Music search isn't available here." : msg)
         setLoading(false)
       })
   }

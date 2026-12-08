@@ -1,6 +1,5 @@
 // "Make video on this device": renders the reel in the browser (no upload, no
-// render server, no render quota) with the same composition as the server.
-// The server render stays available as a fallback.
+// server) with the Remotion composition in ../Renderer.
 import { useEffect, useRef, useState } from "react"
 import { promotionFor } from "../lib/promotions"
 import { PromoCard } from "./PromoCard"
@@ -166,10 +165,10 @@ export function DeviceRenderPanel({ getProject, presetId, disabled, disabledReas
         <p className="mt-2 text-xs text-neutral-400">4K takes about four times as long and makes a much bigger file. Worth it for YouTube when your clips are 4K; Instagram and TikTok show 1080p anyway.</p>
       )}
       {support && !support.ok && state.status === "idle" && (
-        <p className="mt-2 text-xs text-amber-300">{support.reason} You can still use “Render Video” to make it on the server.</p>
+        <p className="mt-2 text-xs text-amber-300">{support.reason}</p>
       )}
       {state.status === "error" && (
-        <p role="alert" className="mt-2 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-200">{state.message} Try 720p, or use “Render Video” to make it on the server.</p>
+        <p role="alert" className="mt-2 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-200">{state.message} Try 720p, or another browser.</p>
       )}
       {state.status === "done" && (
         <div className="mt-3 space-y-2">
