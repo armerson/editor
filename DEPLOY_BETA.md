@@ -140,7 +140,7 @@ In the Vercel project **Settings → Environment Variables**, add:
 | `PORT` | ✅ | HTTP port (3001) |
 | `PUBLIC_BASE_URL` | ✅ | Public URL of this service (for MP4 download links) |
 | `BETA_TOKEN` | ✅ | Rejects API calls without matching `X-Beta-Token` header |
-| `CORS_ORIGIN` | ✅ | Vercel frontend URL (prevents cross-origin abuse) |
+| `CORS_ORIGIN` | ✅ | Frontend URL(s), comma-separated for more than one (prevents cross-origin abuse) |
 | `REMOTION_ROOT` | ✅ | `/app/Renderer` (set by Dockerfile default) |
 | `REMOTION_COMPOSITION_ID` | ✅ | `HighlightReel` |
 | `RENDERS_DIR` | ✅ | `/app/renders` (mount a volume here) |

@@ -10,6 +10,7 @@ export type AnalysisQuality = "720p" | "1080p"
 export async function renderAnalysisOnDevice(props: AnalysisReelProps, opts: { quality: AnalysisQuality; signal?: AbortSignal; onProgress?: (p: number) => void }) {
   // Older phones (e.g. iPhones before iOS 16.4) can't make videos in the browser.
   if (typeof VideoEncoder === "undefined") throw new Error("This browser can't make videos on the device. Update your phone (iPhone: iOS 16.4 or later) or use a recent Chrome or Safari.")
+  if (typeof AudioData === "undefined") throw new Error("This browser can't make videos with sound on the device. Update Safari or use Chrome.")
   await ensureAacEncoder()
   const size = opts.quality === "720p" ? { width: 1280, height: 720 } : { width: 1920, height: 1080 }
   const check = await canRenderMediaOnWeb({ ...size, container: "mp4", videoCodec: "h264", audioCodec: "aac" }).catch(() => null)

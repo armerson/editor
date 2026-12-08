@@ -183,8 +183,10 @@ prewarmBundle()
 // ── Express app ───────────────────────────────────────────────────────────────
 const app = express()
 
-// Allow the Vercel frontend origin (or * for local dev / unset).
-const corsOrigin = process.env.CORS_ORIGIN ?? "*"
+// Allow the frontend origin(s): one URL, or several separated by commas
+// (e.g. the custom domain and the workers.dev address). * or unset = any.
+const corsOrigins = (process.env.CORS_ORIGIN ?? "*").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean)
+const corsOrigin: cors.CorsOptions["origin"] = corsOrigins.length === 0 || corsOrigins.includes("*") ? "*" : corsOrigins
 const corsOptions: cors.CorsOptions = {
   origin: corsOrigin,
   // Explicitly allow auth headers so the browser preflight passes.
